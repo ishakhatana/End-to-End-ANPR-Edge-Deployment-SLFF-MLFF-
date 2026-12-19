@@ -1,0 +1,22 @@
+# Vehicle detector: YOLO11n, 8 canonical classes (UVH-26 subset), fine-tuned from COCO.
+# CPU-scoped: 600 train / 300 val frames, imgsz 640, 10 epochs (COCO init already knows vehicles). Full run: imgsz 960 epochs 100 device=0 + full UVH-26
+name: vehicle_yolo11n_640
+task: vehicles
+seed: 42
+data_root: datasets
+yolo_dir: datasets/_yolo/vehicles
+run_dir: runs/detect
+weights: weights/yolo11n.pt
+epochs: 10
+patience: 0
+imgsz: 640
+batch: 16
+device: cpu
+workers: 2
+optimizer: AdamW
+lr0: 0.002
+cos_lr: true
+close_mosaic: 3
+fliplr: 0.5
+deterministic: true
+amp: false

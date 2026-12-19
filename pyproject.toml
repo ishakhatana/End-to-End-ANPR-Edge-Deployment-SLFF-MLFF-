@@ -26,6 +26,7 @@ target-version = "py310"
 select = ["E", "F", "W", "I", "B", "UP", "N", "D", "SIM", "PL"]
 ignore = [
     "D203", "D213",          # conflicting docstring layout rules
+    "D105", "D107",          # __init__ / dunder methods are documented on the class
     "PLR0913", "PLR2004",    # many-args / magic values are fine in plotting & thresholds
     "PLR0912", "PLR0915",    # long orchestration function in eda/run.py is intentional
     "PLR0917",               # positional args mirror the domain (x, y, w, h, img_w, img_h)

@@ -1,0 +1,36 @@
+{
+  "config": {
+    "name": "plate_yolo11n_512",
+    "task": "plates",
+    "seed": 42,
+    "data_root": "datasets",
+    "yolo_dir": "datasets/_yolo/plates",
+    "run_dir": "runs/detect",
+    "weights": "weights/yolo11n.pt",
+    "max_images": {
+      "train": 800,
+      "val": 300
+    },
+    "epochs": 15,
+    "patience": 0,
+    "imgsz": 512,
+    "batch": 16,
+    "device": "cpu",
+    "workers": 2,
+    "optimizer": "AdamW",
+    "lr0": 0.002,
+    "cos_lr": true,
+    "close_mosaic": 3,
+    "fliplr": 0.0,
+    "degrees": 3.0,
+    "scale": 0.5,
+    "deterministic": true,
+    "amp": false
+  },
+  "git_commit": "e45385b586b702b508c580c2e33f14e8fd2a92cb",
+  "python": "3.13.18",
+  "torch": "2.16.0+cpu",
+  "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+  "cpu_threads": 1,
+  "cuda": false
+}

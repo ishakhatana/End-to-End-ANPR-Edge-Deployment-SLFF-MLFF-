@@ -62,7 +62,7 @@ def _image_row(rec: ImageRecord) -> tuple[dict, list[float]]:
     return row, sharp
 
 
-def build_tables(records: list[ImageRecord], ar_threshold: float = 2.6, workers: int = 4) -> EdaTables:
+def build_tables(records: list[ImageRecord], ar_threshold: float = 2.4, workers: int = 4) -> EdaTables:
     """Build image / plate / vehicle tables (decodes every image once)."""
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_image_row, records))

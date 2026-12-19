@@ -12,3 +12,8 @@ __pycache__/
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# Pretrained base weights are downloaded; trained checkpoints live in checkpoints/
+weights/
+runs/
+exports/

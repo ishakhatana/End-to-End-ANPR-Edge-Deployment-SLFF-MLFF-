@@ -6,3 +6,7 @@ reports
 .ruff_cache
 *.egg-info
 
+runs
+exports
+weights
+checkpoints

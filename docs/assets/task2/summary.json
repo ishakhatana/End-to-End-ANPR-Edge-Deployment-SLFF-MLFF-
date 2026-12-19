@@ -1,0 +1,102 @@
+{
+  "ocr": {
+    "params": 875301,
+    "gflops": 0.414,
+    "val": {
+      "epoch": 37,
+      "phase": "real",
+      "train_loss": 0.2559115064555201,
+      "lr": 4.463704484759701e-06,
+      "val_loss": 0.2457,
+      "val_n": 460.0,
+      "val_exact": 0.71304,
+      "val_cer": 0.05897,
+      "val_ed_0": 0.71304,
+      "val_ed_1": 0.1587,
+      "val_ed_2": 0.06739,
+      "val_ed_3+": 0.06087,
+      "val_fixed_n": 460.0,
+      "val_fixed_exact": 0.71522,
+      "val_fixed_cer": 0.05874,
+      "val_fixed_ed_0": 0.71522,
+      "val_fixed_ed_1": 0.16087,
+      "val_fixed_ed_2": 0.0587,
+      "val_fixed_ed_3+": 0.06522,
+      "val_fixed_single_line_exact": 0.72472,
+      "val_fixed_single_line_cer": 0.05452,
+      "val_fixed_two_line_exact": 0.68269,
+      "val_fixed_two_line_cer": 0.07329,
+      "val_fixed_datacluster_plates_exact": 0.66667,
+      "val_fixed_saisirishan_plates_exact": 0.70326,
+      "val_fixed_witvix_trucks_exact": 0.75,
+      "epoch_s": 18.8,
+      "val_exact_key": 0.71516126
+    },
+    "ort_cpu_ms": {
+      "batch1": 2.9894524996052496,
+      "batch16": 39.48257750016637
+    }
+  },
+  "plate": {
+    "params": 2604883,
+    "gflops": 4.19,
+    "val": {
+      "mAP50": 0.9855368125520497,
+      "mAP50_95": 0.7713351807119664,
+      "precision": 0.962031842915587,
+      "recall": 0.9294478527607362,
+      "per_class_AP50": {
+        "plate": 0.9855368125520497
+      },
+      "per_class_AP50_95": {
+        "plate": 0.7713351807119664
+      },
+      "speed_ms_per_image_cpu": {
+        "preprocess": 0.5240194266662002,
+        "inference": 41.68188975333275,
+        "loss": 0.00010891667140337329,
+        "postprocess": 0.18548215332884865
+      }
+    },
+    "ort_cpu_ms_batch1": 51.35845050062926,
+    "epochs": 15
+  },
+  "vehicle": {
+    "params": 2606584,
+    "gflops": 6.58,
+    "val": {
+      "mAP50": 0.495223646234932,
+      "mAP50_95": 0.3645859551017624,
+      "precision": 0.629516221547302,
+      "recall": 0.4766027054450502,
+      "per_class_AP50": {
+        "two_wheeler": 0.785562797962147,
+        "three_wheeler": 0.7810927661159619,
+        "car": 0.8427823447610445,
+        "van_lcv": 0.438483390475916,
+        "bus": 0.4622005155523279,
+        "truck": 0.360523364297035,
+        "bicycle": 0.28966394580331595,
+        "other": 0.0014800449117076655
+      },
+      "per_class_AP50_95": {
+        "two_wheeler": 0.5184743309269019,
+        "three_wheeler": 0.5911643885039435,
+        "car": 0.670803098635537,
+        "van_lcv": 0.32662687505433724,
+        "bus": 0.3670833676405726,
+        "truck": 0.22570191620607974,
+        "bicycle": 0.21557307387020405,
+        "other": 0.0012605899765234256
+      },
+      "speed_ms_per_image_cpu": {
+        "preprocess": 0.620672946661216,
+        "inference": 49.69252745665775,
+        "loss": 0.00011078667739639059,
+        "postprocess": 1.44098610000583
+      }
+    },
+    "ort_cpu_ms_batch1": 60.238696999476815,
+    "epochs": 10
+  }
+}

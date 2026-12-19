@@ -8,7 +8,7 @@ Free Flow tolling.
 | Task | Status | Docs |
 |---|---|---|
 | 1. Dataset sourcing & data analysis (EDA, Docker) | **done** | [`docs/task1_data_analysis.md`](docs/task1_data_analysis.md) |
-| 2. Model selection, training & edge optimisation | planned | - |
+| 2. Model selection, training & edge optimisation (Orin NX) | **done** (CPU-scoped training) | [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md) |
 | 3. Evaluation, error clustering, qualitative analysis | planned | - |
 | 4. Code quality (modules, PEP 8, typing, pytest, CI) | ongoing | this README |
 
@@ -18,7 +18,7 @@ Free Flow tolling.
 git clone https://github.com/ishakhatana/End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-.git && cd End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-
 docker compose run --rm eda      # downloads open data, runs the EDA (~3-4 min first time)
 open reports/eda/index.html      # self-contained dashboard: figures, galleries, tables
-docker compose run --rm tests    # 53 unit tests, no data or network needed
+docker compose run --rm tests    # unit tests (data-free); model tests run where torch is installed
 ```
 
 Without Docker (Python >= 3.10):
@@ -59,6 +59,38 @@ Images are **downloaded, never committed** (licences forbid redistribution).
 
 ![aspect ratio by layout](docs/assets/eda/06_aspect_ratio.png)
 
+## Models (Task 2)
+
+```
+frame (1080p) -> vehicle YOLO11n @640 -> full-res vehicle crop -> plate YOLO11n @512
+              -> Fold-CTC OCR 48x144 (1-line AND 2-line, one model) -> Indian grammar repair
+```
+
+| Stage | Model | Val result (CPU-scoped training) | Orin NX plan |
+|---|---|---|---|
+| Vehicle detection | YOLO11n, 8 Indian classes, 2.6 M params | mAP50 0.495 (still rising after 10 CPU epochs; needs the GPU run) | INT8, GPU, ~3 ms |
+| Plate detection | YOLO11n, 1 class, on vehicle crops | mAP50 0.986, recall 0.929 (converged) | INT8, GPU, ~2 ms per crop |
+| OCR | **Fold-CTC**: ResNet-18 stem, 2 feature rows unfolded into one CTC sequence, conv-only, 0.88 M params | **71.5% exact, 5.9% CER**; 1-line 72.5% / 2-line 68.3% (converged) | FP16 on DLA |
+
+Why it is built this way:
+
+* **Cascade instead of one detector.** EDA projection: MLFF plates are about 12-20 px tall at 1080p. Only a full-resolution vehicle crop keeps them readable.
+* **No 1-line/2-line router.** Box shape proved unreliable for telling layouts apart. The Fold-CTC OCR reads stacked plates top row then bottom row, which is the label order, so one model handles both layouts.
+* **Conv + BN + ReLU only in the OCR.** That makes it DLA-eligible and INT8-friendly with deterministic latency. The detectors' SiLU layers fall back to the GPU on DLA, so the detectors stay on the GPU.
+* **Synthetic Indian plates + ImageNet stem.** These broke a 20-epoch CTC plateau on the small real set.
+
+```bash
+make setup-train && bash scripts/train_all.sh       # all three trainings + ONNX export (CPU ~2.5 h)
+python -m anpr.train.train_ocr --config configs/ocr_fold_ctc.yaml device=cuda batch_size=256 epochs=150
+python -m anpr.train.train_detector --config configs/vehicle_det_yolo11n.yaml device=0 epochs=100 imgsz=960
+```
+
+Trained weights are in [`checkpoints/`](checkpoints). They were trained on
+non-commercial data and are for evaluation only. Training logs and curves
+are in [`docs/assets/task2`](docs/assets/task2).
+
+![OCR training curves](docs/assets/task2/ocr_curves.png)
+
 ## Repository layout
 
 ```
@@ -73,7 +105,12 @@ anpr/
     audit.py            #   manual layout audit (data_audits/layout_audit.csv)
     download.py         #   reproducible download of all sources
   eda/                  # tables, anomaly rules, stats, plots, galleries, HTML report
-  models/ train/ eval/  # Tasks 2-3 (coming)
+  models/               # Task 2: Fold-CTC OCR, charset/CTC codec, cascade pipeline, ONNX export
+  train/                # Task 2: YOLO export, OCR crop cache, augmentation, synthetic plates, trainers
+  eval/                 # metrics (exact match, CER, edit-distance buckets); Task 3 evaluation
+configs/                # YAML configs for every training run
+scripts/                # train_all.sh, collect_task2_results.py
+checkpoints/            # trained weights (small; evaluation use only)
 docker/                 # Dockerfile + entrypoint (eda | test | lint)
 data_audits/            # human audit labels (committed, small)
 docs/                   # technical reports + committed EDA charts
@@ -83,11 +120,12 @@ tests/                  # pytest; synthetic fixtures in each source's native for
 ## Engineering standards
 
 * PEP 8 via **black** + **ruff** (pycodestyle, pyflakes, isort, bugbear, pydocstyle, pylint rules); type hints and docstrings on all public functions.
-* **pytest** (53 tests) covers parsers (against synthetic files in each native format, including planted anomalies), plate grammar and repair, layout resolution, split determinism and leakage grouping, anomaly rules, and an end-to-end EDA run.
+* **pytest** covers parsers (against synthetic files in each native format, including planted anomalies), plate grammar and repair, layout resolution, split determinism and leakage grouping, anomaly rules, and an end-to-end EDA run. On the model side it covers OCR output shapes, a tiny-batch overfit check, the CTC codec, the metrics, augmentation and synthetic data, YOLO export, ONNX parity and a smoke test of the cascade.
 * GitHub Actions runs lint, tests and the Docker build on every push.
 * **AI-assisted code accountability:** code was written with an AI assistant and reviewed line by line. Each heuristic and threshold carries its reasoning next to it in the code. Every parser was checked against the real files, not just the dataset cards; that check caught two documentation-vs-data mismatches, described in the Task 1 doc.
 
 ## Licence
 
-Code: MIT. Data: see each source's licence above. This project is for
-research and evaluation only.
+Code: MIT. Data and the trained checkpoints: see each source's licence above
+(non-commercial). Ultralytics YOLO is AGPL-3.0. This project is for research
+and evaluation only.

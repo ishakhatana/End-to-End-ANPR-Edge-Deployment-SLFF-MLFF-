@@ -1,0 +1,41 @@
+# Layout-agnostic CTC plate OCR (FoldCTCRecognizer).
+# Phase 1 (epochs 1..synthetic.epochs): real crops + rendered plates; phase 2: real only.
+# CPU-scoped defaults (2 cores): ~70 s/epoch in phase 1, ~16 s in phase 2.
+# GPU: device=cuda batch_size=256 epochs=150 synthetic.per_epoch=50000 synthetic.epochs=60
+name: fold_ctc_48x144
+seed: 42
+device: auto
+threads: 2
+workers: 2
+data_root: datasets
+cache_dir: datasets/_cache/ocr_crops
+run_dir: runs/ocr
+epochs: 40
+patience: 12            # stop if val exact match does not improve for this many epochs
+batch_size: 32
+lr: 0.001
+warmup_pct: 0.1
+weight_decay: 0.0001
+two_line_boost: 2.0     # oversample the minority layout
+synthetic:
+  per_epoch: 5000
+  epochs: 14
+  two_line_ratio: 0.5
+model:
+  height: 48
+  width: 144
+  backbone: resnet18    # ImageNet-initialised stem + layer1 + layer2
+  pretrained: true
+  context_channels: 192
+  context_layers: 2
+  dropout: 0.1
+augment:
+  jitter_out: 0.10
+  jitter_in: 0.03
+  max_rotate_deg: 5.0
+  perspective: 0.06
+  p_lowres: 0.35
+  p_blur: 0.3
+  p_photometric: 0.8
+  p_gray: 0.15
+  p_noise: 0.3

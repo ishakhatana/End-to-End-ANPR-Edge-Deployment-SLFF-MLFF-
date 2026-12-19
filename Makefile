@@ -1,8 +1,12 @@
-.PHONY: setup data eda test lint fmt docker-eda docker-test
+.PHONY: setup setup-train data eda train test lint fmt docker-eda docker-test
 PY ?= python3
 
 setup:        ## install dev dependencies into the current environment
 	$(PY) -m pip install -r requirements-dev.txt && $(PY) -m pip install --no-deps -e .
+setup-train:  ## add Task 2 deps (CPU torch wheels)
+	$(PY) -m pip install -r requirements-train.txt --extra-index-url https://download.pytorch.org/whl/cpu
+train:        ## Task 2: train OCR, plate and vehicle detectors, export ONNX
+	bash scripts/train_all.sh
 data:         ## download datasets into ./datasets
 	$(PY) -m anpr.data.download --data-root datasets
 eda:          ## run the EDA into ./reports/eda

@@ -20,8 +20,9 @@ import math
 
 from anpr.data.schema import BBox, LayoutSource, PlateLayout
 
-# Default decision boundary on width/height; refined by EDA calibration.
-DEFAULT_AR_THRESHOLD = 2.6
+# Decision boundary on width/height, calibrated by the EDA on the 589 plates with an
+# annotated layout (balanced accuracy plateau = 2.40; see docs/task1_data_analysis.md).
+DEFAULT_AR_THRESHOLD = 2.4
 
 
 def layout_from_label(label: str | None) -> PlateLayout:

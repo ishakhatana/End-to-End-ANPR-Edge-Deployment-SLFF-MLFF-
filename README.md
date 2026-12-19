@@ -15,7 +15,7 @@ Free Flow tolling.
 ## Quick start (zero local setup)
 
 ```bash
-git clone https://github.com/ishakhatana/anpr-slff-mlff.git && cd anpr-slff-mlff
+git clone https://github.com/ishakhatana/End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-.git && cd End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-
 docker compose run --rm eda      # downloads open data, runs the EDA (~3-4 min first time)
 open reports/eda/index.html      # self-contained dashboard: figures, galleries, tables
 docker compose run --rm tests    # 53 unit tests, no data or network needed

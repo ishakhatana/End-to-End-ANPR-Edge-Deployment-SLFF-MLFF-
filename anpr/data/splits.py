@@ -8,6 +8,9 @@ Sources without an official split are split here. Design choices:
 * **Stratified**: within each stratum (by default the dominant plate layout of
   the image) the lowest-hash ``val_fraction`` goes to val, so rare two-line or
   single-line plates are represented in both splits.
+* **Group-aware**: records sharing ``attributes["group"]`` (e.g. frames of one
+  video) always land on the same side, so near-identical frames cannot leak
+  from train into val. The stratum of a group is taken from its first member.
 * **Official splits win**: records whose ``split`` is already set (UVH-26) are
   left untouched.
 """
@@ -45,15 +48,32 @@ def assign_splits(
     if not 0.0 < val_fraction < 1.0:
         raise ValueError("val_fraction must be in (0, 1)")
     records = list(records)
-    groups: dict[tuple[str, str], list[ImageRecord]] = defaultdict(list)
+    # 1) collect leakage groups (default: every image is its own group)
+    groups: dict[str, list[ImageRecord]] = defaultdict(list)
     for rec in records:
         if rec.split in ("", "unassigned"):
-            groups[(rec.source, stratum(rec))].append(rec)
-    for members in groups.values():
-        members.sort(key=lambda r: stable_hash(r.uid))
-        n_val = round(len(members) * val_fraction)
-        if len(members) >= 2:
-            n_val = max(1, n_val)
-        for i, rec in enumerate(members):
-            rec.split = "val" if i < n_val else "train"
+            groups[group_key(rec)].append(rec)
+    # 2) stratify groups, rank by hash, send the lowest-ranked fraction to val
+    strata: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for key, members in groups.items():
+        strata[(members[0].source, stratum(members[0]))].append(key)
+    for keys in strata.values():
+        keys.sort(key=stable_hash)
+        n_images = sum(len(groups[k]) for k in keys)
+        target = round(n_images * val_fraction)
+        if n_images >= 2:
+            target = max(1, target)
+        taken = 0
+        for key in keys:
+            side = "val" if taken < target else "train"
+            for rec in groups[key]:
+                rec.split = side
+            if side == "val":
+                taken += len(groups[key])
     return records
+
+
+def group_key(record: ImageRecord) -> str:
+    """Leakage group of a record (``source/group`` attribute, else its uid)."""
+    group = record.attributes.get("group")
+    return f"{record.source}/{group}" if group else record.uid

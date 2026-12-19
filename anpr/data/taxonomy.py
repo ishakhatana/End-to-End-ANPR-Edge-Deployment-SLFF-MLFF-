@@ -26,7 +26,10 @@ _SOURCE_TO_CANONICAL: dict[str, str] = {
     # UVH-26
     "cycle": "bicycle",
     "2-wheeler": "two_wheeler",
+    "two-wheeler": "two_wheeler",
     "3-wheeler": "three_wheeler",
+    "three-wheeler": "three_wheeler",
+    "others": "other",
     "lcv": "van_lcv",
     "van": "van_lcv",
     "tempo-traveller": "van_lcv",

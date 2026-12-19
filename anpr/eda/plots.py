@@ -27,7 +27,7 @@ TEXT = "#191919"
 TEXT_2 = "#666666"
 GRID = "#e6e6e6"
 LAYOUT_COLORS = {"single_line": SERIES[0], "two_line": SERIES[1], "unknown": "#9c9c9c"}
-SOURCE_ORDER = ["uvh26", "witvix_trucks", "datacluster_plates"]
+SOURCE_ORDER = ["uvh26", "witvix_trucks", "saisirishan_plates", "datacluster_plates"]
 SOURCE_COLORS = dict(zip(SOURCE_ORDER, SERIES, strict=False))
 
 
@@ -141,7 +141,7 @@ def plot_vehicle_sizes(vehicles: pd.DataFrame, out: Path) -> Path:
     ax.text(32, len(order) + 0.45, " COCO 'small' (32px)", fontsize=8, color=TEXT_2)
     ax.set_xscale("log")
     ax.set_xlabel("sqrt(box area) in px, 1080p frames (log)")
-    ax.set_title("Vehicle scale per class - MLFF-like CCTV views are dominated by small objects")
+    ax.set_title("Vehicle scale per class (UVH-26, 1080p CCTV)")
     return _save(fig, out)
 
 
@@ -210,7 +210,7 @@ def plot_aspect_ratio(plates: pd.DataFrame, threshold: float, out: Path) -> Path
     ax.text(threshold, ax.get_ylim()[1] * 0.92, f" AR threshold {threshold:.2f}", fontsize=9)
     ax.set_xlabel("plate box width / height")
     ax.set_ylabel("plates")
-    ax.set_title("Plate aspect ratio separates layouts - but with overlap")
+    ax.set_title("Plate aspect ratio by layout (annotated + inferred + audited)")
     ax.legend()
     return _save(fig, out)
 
@@ -233,7 +233,16 @@ def plot_plate_height(plates: pd.DataFrame, out: Path) -> Path:
             )
     for x, lbl in ((PLATE_MIN_HEIGHT_PX, "unreadable"), (PLATE_SMALL_HEIGHT_PX, "marginal")):
         ax.axvline(x, color=TEXT_2, linestyle="--", linewidth=1)
-        ax.text(x, ax.get_ylim()[1] * 0.9, f" {x}px {lbl}", fontsize=8, color=TEXT_2, rotation=90, va="top")
+        ax.text(
+            x,
+            ax.get_ylim()[1] * 0.98,
+            f"{x}px {lbl}",
+            fontsize=8,
+            color=TEXT_2,
+            ha="right",
+            va="top",
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1},
+        )
     ax.set_xscale("log")
     ax.set_xlabel("plate box height (px, log)")
     ax.set_ylabel("plates")

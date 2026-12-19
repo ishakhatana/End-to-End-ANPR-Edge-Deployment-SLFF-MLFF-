@@ -133,10 +133,33 @@ def make_uvh26(root: Path) -> Path:
     return root
 
 
+SS_XML = """<annotation><folder>x</folder><filename>{fn}</filename><size><width>400</width>
+<height>300</height><depth>3</depth></size><object><name>{text}</name><bndbox><xmin>100</xmin>
+<ymin>200</ymin><xmax>220</xmax><ymax>230</ymax></bndbox></object></annotation>"""
+
+
+def make_saisirishan(root: Path) -> Path:
+    """Kaggle (Sai Sirisha et al.) layout: plate text stored as the VOC object name."""
+    items = [
+        ("State-wise_OLX/KA", "KA1", "KA05MN1234", 300),
+        ("State-wise_OLX/KA", "KA2", "KA05MN1234", 300),  # same pixels as KA1 -> duplicate
+        ("video_images", "video3_10", "MH02EK4399", 301),
+        ("video_images", "video3_11", "MH02EK4399", 302),
+        ("google_images", "abc", "DL3CAY2231", 303),
+    ]
+    for folder, stem, text, seed in items:
+        d = root / folder
+        d.mkdir(parents=True, exist_ok=True)
+        _write_image(d / f"{stem}.jpg", 400, 300, seed=seed)
+        (d / f"{stem}.xml").write_text(SS_XML.format(fn=f"{stem}.jpg", text=text))
+    return root
+
+
 @pytest.fixture()
 def data_root(tmp_path: Path) -> Path:
     """A data root with all three sources present."""
     make_witvix(tmp_path / "witvix_trucks")
     make_datacluster(tmp_path / "datacluster_plates")
     make_uvh26(tmp_path / "uvh26")
+    make_saisirishan(tmp_path / "saisirishan_plates")
     return tmp_path

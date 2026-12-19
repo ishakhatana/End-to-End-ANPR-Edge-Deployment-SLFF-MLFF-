@@ -161,3 +161,88 @@ def confusable_group(char: str) -> frozenset[str] | None:
         if char in group:
             return group
     return None
+
+
+# Class-swapping maps used to repair a string against the positional grammar.
+DIGIT_TO_LETTER = {"0": "O", "1": "I", "2": "Z", "4": "A", "5": "S", "6": "G", "7": "T", "8": "B"}
+LETTER_TO_DIGIT = {
+    "O": "0",
+    "D": "0",
+    "Q": "0",
+    "I": "1",
+    "L": "1",
+    "Z": "2",
+    "A": "4",
+    "S": "5",
+    "G": "6",
+    "T": "7",
+    "B": "8",
+}
+MAX_STANDARD_LEN = 2 + 2 + 3 + 4
+
+
+@dataclass(frozen=True)
+class Repair:
+    """A grammar-consistent rewrite of a plate string."""
+
+    text: str
+    swaps: int  # number of confusable-character substitutions applied
+    positions: tuple[int, ...]
+
+
+def _skeletons(n: int) -> list[tuple[str, int]]:
+    """Letter/digit skeletons of length ``n`` for the standard and BH formats.
+
+    Returned with a preference rank (lower = more common layout) used to break
+    ties between equally cheap repairs.
+    """
+    out: list[tuple[str, int]] = []
+    for rto in (2, 1):
+        for series in (2, 1, 3, 0):
+            num = n - 2 - rto - series
+            if 1 <= num <= 4:
+                rank = (0 if num == 4 else 2) + (0 if rto == 2 else 1)
+                out.append(("L" * 2 + "D" * rto + "L" * series + "D" * num, rank))
+    if n in (9, 10):  # YY BH NNNN X[X]
+        out.append(("DDLLDDDD" + "L" * (n - 8), 1))
+    return out
+
+
+def repair(text: str, max_swaps: int = 2) -> Repair | None:
+    """Fix confusable characters (0/O/D/Q, 8/B, 1/I, 5/S, 2/Z, 6/G) using the grammar.
+
+    For every plausible letter/digit skeleton of the string's length, swap each
+    character whose class disagrees with the skeleton through the confusion
+    maps, and keep the cheapest result that parses as a valid plate. Returns
+    ``None`` if the string is already valid, or no repair within
+    ``max_swaps`` exists. This is the same logic the OCR post-processor uses;
+    in the EDA it measures how much label noise is confusable-character noise.
+    """
+    if not text or parse(text).is_valid or len(text) > MAX_STANDARD_LEN:
+        return None
+    best: tuple[int, int, Repair] | None = None
+    for skeleton, rank in _skeletons(len(text)):
+        chars, swaps = list(text), []
+        ok = True
+        for i, (c, want) in enumerate(zip(text, skeleton, strict=True)):
+            if want == "D" and not c.isdigit():
+                if c not in LETTER_TO_DIGIT:
+                    ok = False
+                    break
+                chars[i] = LETTER_TO_DIGIT[c]
+                swaps.append(i)
+            elif want == "L" and not c.isalpha():
+                if c not in DIGIT_TO_LETTER:
+                    ok = False
+                    break
+                chars[i] = DIGIT_TO_LETTER[c]
+                swaps.append(i)
+        if not ok or len(swaps) == 0 or len(swaps) > max_swaps:
+            continue
+        cand = "".join(chars)
+        if not parse(cand).is_valid:
+            continue
+        key = (len(swaps), rank)
+        if best is None or key < best[:2]:
+            best = (len(swaps), rank, Repair(cand, len(swaps), tuple(swaps)))
+    return best[2] if best else None

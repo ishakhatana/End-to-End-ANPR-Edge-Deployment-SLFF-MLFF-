@@ -87,7 +87,10 @@ def scene_gallery(
             )
         ax.set_title(f"{len(boxes)} vehicles", fontsize=9)
     handles = [plt.Rectangle((0, 0), 1, 1, color=color[c]) for c in cats]
-    fig.legend(handles, cats, loc="lower center", ncol=len(cats), fontsize=8, frameon=False)
     fig.suptitle(title, x=0.01, ha="left", fontsize=11, fontweight="bold")
-    fig.subplots_adjust(bottom=0.12)
-    return _save(fig, out)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.legend(handles, cats, loc="lower center", ncol=len(cats), fontsize=8, frameon=False)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, facecolor="white")
+    plt.close(fig)
+    return out

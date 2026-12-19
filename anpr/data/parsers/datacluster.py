@@ -23,19 +23,27 @@ TEXT_KEYS = ("number_plate_text", "plate_text", "text", "license_plate_text")
 PLATE_NAMES = {"number_plate", "license_plate", "licence_plate", "plate", "numberplate"}
 
 
-def _find_root(root: Path) -> Path:
-    for cand in [root, *sorted(p.parent for p in root.rglob("annotations"))]:
-        if (cand / "annotations").is_dir():
-            return cand
-    raise FileNotFoundError(f"annotations/ not found under {root}")
+ANNOTATION_DIRS = ("annotations", "Annotations")
+IMAGE_DIRS = ("images", "Images", "JPEGImages")
+
+
+def _find_dir(root: Path, names: tuple[str, ...]) -> Path:
+    """Return the first existing sub-directory of ``root`` among ``names``."""
+    for name in names:
+        if (root / name).is_dir():
+            return root / name
+    raise FileNotFoundError(f"none of {names} found under {root}")
 
 
 def parse(root: Path, ar_threshold: float = DEFAULT_AR_THRESHOLD) -> list[ImageRecord]:
-    """Parse all VOC files under ``root/annotations``."""
-    root = _find_root(root)
-    images_dir = root / "images"
+    """Parse all VOC files under ``root/annotations`` (or ``Annotations``)."""
+    ann_dir = _find_dir(root, ANNOTATION_DIRS)
+    try:
+        images_dir = _find_dir(root, IMAGE_DIRS)
+    except FileNotFoundError:
+        images_dir = root / "images"
     records: list[ImageRecord] = []
-    for xml_path in sorted((root / "annotations").glob("*.xml")):
+    for xml_path in sorted(ann_dir.glob("*.xml")):
         try:
             ann = parse_voc(xml_path)
         except (ValueError, OSError) as exc:  # malformed file -> reported, skipped

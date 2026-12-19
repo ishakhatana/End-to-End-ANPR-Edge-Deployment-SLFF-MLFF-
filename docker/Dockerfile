@@ -18,6 +18,7 @@ RUN pip install -r requirements-dev.txt
 
 COPY pyproject.toml README.md ./
 COPY anpr ./anpr
+COPY data_audits ./data_audits
 COPY tests ./tests
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN pip install --no-deps -e . && chmod +x /usr/local/bin/entrypoint.sh \

@@ -26,6 +26,7 @@ class LayoutSource(str, Enum):
     """Where a plate's layout label came from (provenance matters for EDA)."""
 
     ANNOTATION = "annotation"  # given explicitly by the dataset
+    AUDIT = "audit"  # set by a manual audit (data_audits/layout_audit.csv)
     TEXT = "text"  # derived from a line separator in the transcription
     ASPECT_RATIO = "aspect_ratio"  # inferred from the box geometry
     NONE = "none"

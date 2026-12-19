@@ -23,14 +23,17 @@ from pathlib import Path
 
 import pandas as pd
 
+from anpr.data.audit import audit_precision, load_layout_audit
 from anpr.data.layout import DEFAULT_AR_THRESHOLD
 from anpr.data.registry import DATASETS, load_all
 from anpr.eda import gallery, plots
 from anpr.eda.anomalies import PLATE_MIN_HEIGHT_PX, PLATE_SMALL_HEIGHT_PX, find_anomalies
 from anpr.eda.report import render_html, render_markdown
 from anpr.eda.stats import (
+    LayoutCalibration,
     calibrate_layout_threshold,
     character_frequencies,
+    estimated_char_height,
     overview,
     percentiles,
     positional_class_matrix,
@@ -39,12 +42,21 @@ from anpr.eda.tables import EdaTables, build_tables
 
 logger = logging.getLogger("anpr.eda")
 
+OFFICIAL_SPLIT_SOURCES = ("uvh26",)  # sources whose published split we keep untouched
+MIN_CHAR_PX = 8  # below ~8px character height CRNN-style OCR accuracy collapses
+
 
 def _pct(num: float, den: float) -> str:
     return f"{100 * num / den:.1f}%" if den else "n/a"
 
 
-def build_findings(t: EdaTables, anomalies: pd.DataFrame, dups: pd.DataFrame, calib) -> list[str]:
+def build_findings(
+    t: EdaTables,
+    anomalies: pd.DataFrame,
+    dups: pd.DataFrame,
+    calib: LayoutCalibration | None,
+    naive_leak: int = 0,
+) -> list[str]:
     """Turn the numbers into plain-language findings (data-driven, not hard-coded)."""
     f: list[str] = []
     p, v, im = t.plates, t.vehicles, t.images
@@ -53,74 +65,116 @@ def build_findings(t: EdaTables, anomalies: pd.DataFrame, dups: pd.DataFrame, ca
         f.append(
             f"{len(p)} plates, {two} ({_pct(two, len(p))}) two-line. Two-line share by source: "
             + ", ".join(f"{s}={_pct((g.layout == 'two_line').sum(), len(g))}" for s, g in p.groupby("source"))
+            + ". Layout provenance: "
+            + ", ".join(f"{k}={n}" for k, n in p.layout_source.value_counts().items())
             + "."
         )
         if calib:
             c = calib.confusion
+            lo, hi = calib.plateau
             f.append(
-                f"Layout from aspect ratio: best threshold {calib.threshold:.2f} on {calib.n_labelled} "
-                f"annotated plates gives balanced accuracy {calib.balanced_accuracy:.1%} "
-                f"({c['fn_two']} two-line plates look single-line, "
-                f"{c['fn_single']} single-line look two-line). "
-                + (
-                    "Geometry alone is not a reliable layout label -> the OCR must handle both layouts "
-                    "itself rather than being routed by a box-shape rule."
-                    if calib.balanced_accuracy < 0.95
-                    else "Geometry is a usable layout prior, but the OCR should still not depend on it."
-                )
+                f"Layout vs aspect ratio: on {calib.n_labelled} plates with an annotated layout, "
+                f"AR < {calib.threshold:.2f} -> two-line reaches balanced accuracy "
+                f"{calib.balanced_accuracy:.1%} (any threshold in [{lo:.2f}, {hi:.2f}] ties; "
+                f"{c['fn_two']} two-line misread as single, {c['fn_single']} single misread as two). "
+                "These are near-frontal photos; under MLFF perspective a plate's apparent AR shrinks "
+                "by cos(yaw), so geometry is a prior for the EDA, not a routing rule for the OCR."
+            )
+        audit = audit_precision(load_layout_audit())
+        if audit["two_line"]["n"]:
+            a1, a2 = audit["single_line"], audit["two_line"]
+            f.append(
+                "Manual audit of the aspect-ratio rule on unlabelled sources (random sample, "
+                f"data_audits/layout_audit.csv): 'single_line' precision {a1['correct']}/{a1['n']}, "
+                f"'two_line' precision only {a2['correct']}/{a2['n']} ({a2['precision']:.0%}). "
+                "Most false two-line calls are single-line plates squeezed by perspective or cropped "
+                "boxes. Conclusion: two-line counts for those sources are upper bounds, audited labels "
+                "override the rule, and the OCR must be layout-agnostic (no routing by box shape)."
+            )
+        repeats = p[p.has_text].groupby(["source", "text"]).uid.nunique()
+        multi = repeats[repeats > 1]
+        if len(multi):
+            f.append(
+                f"Vehicle identity repeats: {len(multi)} registration numbers appear in more than one image "
+                f"({int(multi.sum())} images). Different photos of one vehicle are grouped together for the "
+                "split, otherwise the OCR could memorise a plate seen in train and be scored on it in val."
             )
         tiny = (p.box_h < PLATE_MIN_HEIGHT_PX).sum()
         small = ((p.box_h >= PLATE_MIN_HEIGHT_PX) & (p.box_h < PLATE_SMALL_HEIGHT_PX)).sum()
-        med = p.groupby("layout").box_h.median().round(0).to_dict()
+        low_char = p.groupby("layout").apply(lambda g: _pct((g.est_char_h < MIN_CHAR_PX).sum(), len(g)))
         f.append(
-            f"Resolution bottleneck: {tiny} plates ({_pct(tiny, len(p))}) are "
-            f"< {PLATE_MIN_HEIGHT_PX}px tall and "
-            f"{small} more are < {PLATE_SMALL_HEIGHT_PX}px. Median plate height by layout: {med}. "
-            "Two-line plates halve the per-character height, so they hit the bottleneck first."
+            f"Resolution bottleneck: {tiny} plates ({_pct(tiny, len(p))}) are < {PLATE_MIN_HEIGHT_PX}px "
+            f"tall and {small} more are < {PLATE_SMALL_HEIGHT_PX}px. Estimated character height "
+            f"< {MIN_CHAR_PX}px (HSRP geometry): "
+            + ", ".join(f"{k}={val}" for k, val in low_char.items())
+            + ". A two-line plate gives each character ~1/3 of the plate height vs ~1/2 for single-line."
         )
         texted = p[p.has_text]
         invalid = (~texted.valid_format).sum()
         f.append(
-            f"Transcriptions: {len(texted)}/{len(p)} plates have text; "
-            f"{invalid} ({_pct(invalid, len(texted))}) "
-            "fail the Indian registration grammar or state-code check - these are either annotation noise "
-            "or genuinely non-standard plates (army, temporary, old formats) and are listed in anomalies.csv."
+            f"Transcriptions: {len(texted)}/{len(p)} plates have text "
+            + ", ".join(f"{s}={_pct(g.has_text.sum(), len(g))}" for s, g in p.groupby("source"))
+            + f"; {invalid} ({_pct(invalid, len(texted))}) fail the Indian grammar/state-code check."
         )
+        bad = texted[~texted.valid_format]
+        fixable = bad[bad.repair != ""]
+        if len(bad):
+            pairs = (
+                fixable.repair_pairs.str.split(",").explode().value_counts().head(6)
+                if len(fixable)
+                else pd.Series(dtype=int)
+            )
+            f.append(
+                f"Label noise is confusable-character noise: {len(fixable)} of {len(bad)} invalid "
+                f"transcriptions ({_pct(len(fixable), len(bad))}) become valid plates with <= 2 "
+                "grammar-guided swaps; most common swaps "
+                + ", ".join(f"{k} x{n}" for k, n in pairs.items())
+                + ". The annotators confuse exactly the pairs the OCR will (0/O/D/Q, 8/B), so these "
+                "labels are queued for review rather than trusted, and the same grammar repair "
+                "becomes the OCR post-processor."
+            )
         if "light" in p and (p.light == "night").any():
             night = p[p.light == "night"].crop_sharpness.median()
             day = p[p.light == "day"].crop_sharpness.median()
             f.append(
-                f"Night plates: median crop sharpness {night:.0f} vs {day:.0f} by day "
+                f"Night plates (witvix): median crop sharpness {night:.0f} vs {day:.0f} by day "
                 "(Laplacian variance at 32px height) - night is a distinct sub-domain "
-                "(IR glare, motion blur)."
+                "(IR glare, motion blur) and gets its own metric slice."
             )
     if not v.empty:
         cls = v.category.value_counts()
         f.append(
             "Vehicle class imbalance (canonical): "
             + ", ".join(f"{k}={n} ({_pct(n, len(v))})" for k, n in cls.items())
-            + f". Max/min ratio {cls.max() / max(cls.min(), 1):.0f}x."
+            + f". Max/min ratio {cls.max() / max(cls.min(), 1):.0f}x - heavy vehicles (toll-critical) "
+            "are rare; sampling/weighting is needed."
         )
-        small = (v.sqrt_area < 32).sum()
+        ph = v.proj_plate_h.dropna()
         f.append(
-            f"{_pct(small, len(v))} of vehicle boxes are COCO-'small' (sqrt area < 32px) "
-            "in 1080p CCTV frames; "
-            f"median {v.groupby('uid').size().median():.0f} vehicles per frame. MLFF needs high input "
-            "resolution or tiling for the plate stage - the plate on a small vehicle is a few pixels tall."
+            f"MLFF scale: median {v.groupby('uid').size().median():.0f} vehicles per 1080p frame; "
+            f"vehicle box median sqrt(area) {v.sqrt_area.median():.0f}px. Projecting a physical plate "
+            f"onto each vehicle box, {_pct((ph < PLATE_MIN_HEIGHT_PX).sum(), len(ph))} of plates would be "
+            f"< {PLATE_MIN_HEIGHT_PX}px tall (median {ph.median():.0f}px) at full 1080p - plates must be "
+            "read from full-resolution vehicle crops, never from a downscaled 640px frame."
         )
     if not dups.empty:
-        leak = int(dups.cross_split.sum())
+        official = dups.source_a.isin(OFFICIAL_SPLIT_SOURCES) & (dups.source_a == dups.source_b)
+        leak = int((dups.cross_split & ~official).sum())
+        official_leak = int((dups.cross_split & official).sum())
         f.append(
-            f"{len(dups)} near-duplicate image pairs found; {leak} cross the train/val boundary (leakage)."
+            f"{len(dups)} near-duplicate image pairs (dHash <= 4 bits; mostly re-uploaded web photos and "
+            f"video frames). With duplicate- and plate-aware grouping {leak} pairs cross our train/val; "
+            f"a naive per-image hash split would have leaked {naive_leak}. The official UVH-26 split "
+            f"(kept as published) has {official_leak} cross-split near-duplicate(s) - static CCTV scenes."
         )
     else:
-        f.append("No near-duplicate images found (dHash <= 4 bits) - no train/val leakage by duplication.")
+        f.append("No near-duplicate images found (dHash <= 4 bits).")
     if not anomalies.empty:
         errs = (anomalies.severity == "error").sum()
         f.append(f"{len(anomalies)} anomaly rows ({errs} errors); see anomalies.csv for every instance.")
     unreadable = (~im.readable).sum() if not im.empty else 0
     if unreadable:
-        f.append(f"{unreadable} images could not be decoded.")
+        f.append(f"{unreadable} image(s) could not be decoded and are excluded from training.")
     return f
 
 
@@ -144,6 +198,7 @@ def run(data_root: Path, out: Path, val_fraction: float = 0.2) -> dict:
         pred = t.plates.aspect_ratio.map(lambda a: "single_line" if a >= threshold else "two_line")
         t.plates.loc[ar_rows, "layout"] = pred[ar_rows]
         t.plates["layout_ar_pred"] = pred
+        t.plates["est_char_h"] = estimated_char_height(t.plates.box_h, t.plates.layout)
 
     anomalies, dups = find_anomalies(t)
 
@@ -274,7 +329,13 @@ def run(data_root: Path, out: Path, val_fraction: float = 0.2) -> dict:
             "Vehicle scenes",
         )
 
-    findings = build_findings(t, anomalies, dups, calib)
+    naive_leak = 0
+    if not dups.empty:
+        naive = {r.uid: r.split for r in load_all(data_root, val_fraction=val_fraction, dedup_groups=False)}
+        naive_leak = int(
+            sum(naive.get(a) != naive.get(b) for a, b in zip(dups.uid_a, dups.uid_b, strict=True))
+        )
+    findings = build_findings(t, anomalies, dups, calib, naive_leak)
     headline = {
         "images": len(t.images),
         "plates": len(t.plates),

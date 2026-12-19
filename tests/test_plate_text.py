@@ -61,3 +61,27 @@ def test_confusable_groups():
     assert "O" in confusable_group("0")
     assert confusable_group("8") == frozenset("8B")
     assert confusable_group("K") is None
+
+
+@pytest.mark.parametrize(
+    ("noisy", "fixed", "swaps"),
+    [
+        ("AS018P2415", "AS01BP2415", 1),  # 8 -> B in the series
+        ("DL10C05520", "DL10CO5520", 1),  # 0 -> O in the series
+        ("KAO1AB1234", "KA01AB1234", 1),  # O -> 0 in the RTO code
+        ("MH12DE14S3", "MH12DE1453", 1),  # S -> 5 in the number
+    ],
+)
+def test_repair_fixes_confusable_characters(noisy, fixed, swaps):
+    from anpr.data.plate_text import repair
+
+    r = repair(noisy)
+    assert r is not None and r.text == fixed and r.swaps == swaps
+
+
+def test_repair_leaves_valid_and_unfixable_strings_alone():
+    from anpr.data.plate_text import repair
+
+    assert repair("KA01AB1234") is None  # already valid
+    assert repair("0L3CAB1234") is None  # 'OL' is not a state
+    assert repair("") is None

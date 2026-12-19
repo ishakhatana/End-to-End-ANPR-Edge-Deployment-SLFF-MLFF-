@@ -4,8 +4,9 @@ import json
 
 import pandas as pd
 
+from anpr.data.dedup import cluster_duplicates
 from anpr.data.download import select_subset
-from anpr.data.parsers import datacluster, uvh26, witvix
+from anpr.data.parsers import datacluster, saisirishan, uvh26, witvix
 from anpr.data.registry import load_all
 from anpr.data.schema import LayoutSource, PlateLayout
 from anpr.eda.anomalies import box_iou, find_anomalies, near_duplicates
@@ -44,7 +45,7 @@ def test_uvh26_parser_skips_missing_images_and_maps_classes(data_root):
 def test_load_all_skips_missing_sources(tmp_path, data_root):
     assert load_all(tmp_path / "nothing") == []
     recs = load_all(data_root)
-    assert {r.source for r in recs} == {"witvix_trucks", "datacluster_plates", "uvh26"}
+    assert {r.source for r in recs} == {"witvix_trucks", "datacluster_plates", "uvh26", "saisirishan_plates"}
     assert all(r.split in {"train", "val"} for r in recs)
 
 
@@ -116,3 +117,24 @@ def test_full_eda_run_writes_outputs(data_root, tmp_path):
     for name in ("images", "plates", "vehicles", "anomalies"):
         assert (out / "tables" / f"{name}.csv").exists()
     assert len(list((out / "figures").glob("*.png"))) >= 10
+
+
+def test_saisirishan_parser_reads_text_from_object_name_and_groups_videos(data_root):
+    recs = {r.image_id: r for r in saisirishan.parse(data_root / "saisirishan_plates")}
+    assert recs["State-wise_OLX/KA/KA1"].plates[0].text == "KA05MN1234"
+    assert (
+        recs["video_images/video3_10"].attributes["group"]
+        == recs["video_images/video3_11"].attributes["group"]
+    )
+
+
+def test_cluster_duplicates_is_transitive():
+    assert cluster_duplicates([0b0, 0b1, 0b11, 2**64 - 1, None], max_bits=1)[:3] == [0, 0, 0]
+
+
+def test_duplicates_and_video_frames_never_straddle_splits(data_root):
+    recs = {r.image_id: r for r in load_all(data_root) if r.source == "saisirishan_plates"}
+    assert recs["State-wise_OLX/KA/KA1"].split == recs["State-wise_OLX/KA/KA2"].split
+    assert recs["video_images/video3_10"].split == recs["video_images/video3_11"].split
+    dc = {r.image_id: r for r in load_all(data_root) if r.source == "datacluster_plates"}
+    assert dc["image_0001"].split == dc["image_0004"].split  # byte-identical copies

@@ -9,7 +9,8 @@ services:
     image: anpr-slff-mlff/eda:0.1.0
     command: ["eda"]
     environment:
-      - UVH_IMAGES=${UVH_IMAGES:-600}
+      - UVH_TRAIN_IMAGES=${UVH_TRAIN_IMAGES:-600}
+      - UVH_VAL_IMAGES=${UVH_VAL_IMAGES:-300}
       - HF_TOKEN=${HF_TOKEN:-}
     volumes:
       - ./datasets:/app/datasets

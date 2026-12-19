@@ -10,9 +10,10 @@ import cv2
 import pandas as pd
 
 from anpr.data.layout import layout_from_aspect_ratio
-from anpr.data.plate_text import char_class_pattern, parse
+from anpr.data.plate_text import char_class_pattern, parse, repair
 from anpr.data.schema import ImageRecord
 from anpr.eda.image_stats import compute_image_stats, crop_sharpness
+from anpr.eda.stats import estimated_char_height, projected_plate_height
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,8 @@ def _image_row(rec: ImageRecord) -> tuple[dict, list[float]]:
         "n_plates": len(rec.plates),
         "n_vehicles": len(rec.vehicles),
         "light": rec.attributes.get("light", "unknown"),
+        "subset": rec.attributes.get("subset", ""),
+        "group": rec.attributes.get("group", ""),
         "readable": stats.readable,
         "decoded_width": stats.decoded_width,
         "decoded_height": stats.decoded_height,
@@ -72,6 +75,7 @@ def build_tables(records: list[ImageRecord], ar_threshold: float = 2.6, workers:
             b = p.bbox
             cx, cy = b.center
             parsed = parse(p.text) if p.text else None
+            fix = repair(p.text) if p.text else None
             plate_rows.append(
                 {
                     "uid": rec.uid,
@@ -103,6 +107,11 @@ def build_tables(records: list[ImageRecord], ar_threshold: float = 2.6, workers:
                     "state": parsed.state if parsed and parsed.state else "",
                     "state_known": bool(parsed and parsed.state_known),
                     "valid_format": bool(parsed and parsed.is_valid),
+                    "repair": fix.text if fix else "",
+                    "repair_swaps": fix.swaps if fix else 0,
+                    "repair_pairs": (
+                        ",".join(f"{p.text[i]}->{fix.text[i]}" for i in fix.positions) if fix else ""
+                    ),
                     "crop_sharpness": sharp[idx] if idx < len(sharp) else float("nan"),
                 }
             )
@@ -130,8 +139,10 @@ def build_tables(records: list[ImageRecord], ar_threshold: float = 2.6, workers:
                     "degenerate": b.is_degenerate(),
                 }
             )
-    return EdaTables(
-        images=pd.DataFrame(image_rows),
-        plates=pd.DataFrame(plate_rows),
-        vehicles=pd.DataFrame(vehicle_rows),
-    )
+    plates_df = pd.DataFrame(plate_rows)
+    vehicles_df = pd.DataFrame(vehicle_rows)
+    if not plates_df.empty:
+        plates_df["est_char_h"] = estimated_char_height(plates_df["box_h"], plates_df["layout"])
+    if not vehicles_df.empty:
+        vehicles_df["proj_plate_h"] = projected_plate_height(vehicles_df)
+    return EdaTables(images=pd.DataFrame(image_rows), plates=plates_df, vehicles=vehicles_df)

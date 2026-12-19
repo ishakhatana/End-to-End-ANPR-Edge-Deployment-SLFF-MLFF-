@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anpr-slff-mlff"
+version = "0.1.0"
+description = "End-to-end ANPR (vehicle detection, plate localisation, OCR) for Indian SLFF/MLFF tolling"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Isha Khatana" }]
+
+[tool.setuptools.packages.find]
+include = ["anpr*"]
+
+[tool.black]
+line-length = 110
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "D", "SIM", "PL"]
+ignore = [
+    "D203", "D213",          # conflicting docstring layout rules
+    "PLR0913", "PLR2004",    # many-args / magic values are fine in plotting & thresholds
+    "PLR0912", "PLR0915",    # long orchestration function in eda/run.py is intentional
+    "PLR0917",               # positional args mirror the domain (x, y, w, h, img_w, img_h)
+    "PLC0415",               # lazy imports of optional heavy deps (huggingface_hub)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "PLR2004"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,63 @@
+"""Tests for Indian registration-number normalisation and validation."""
+
+import pytest
+
+from anpr.data.plate_text import (
+    PlateFormat,
+    char_class_pattern,
+    confusable_group,
+    normalize,
+    parse,
+    split_lines,
+)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("ka 01 ab 1234", "KA01AB1234"),
+        ("DL-3C-AF-0001", "DL3CAF0001"),
+        ("MH.12.DE.1433", "MH12DE1433"),
+        ("IND KA01AB1234", "KA01AB1234"),  # HSRP "IND" strip removed
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_normalize(raw, expected):
+    assert normalize(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "fmt", "valid"),
+    [
+        ("KA01AB1234", PlateFormat.STANDARD, True),
+        ("DL3CAF0001", PlateFormat.STANDARD, True),
+        ("MH12A1234", PlateFormat.STANDARD, True),
+        ("UP161234", PlateFormat.STANDARD, True),  # no series letters
+        ("22BH1234AA", PlateFormat.BH_SERIES, True),
+        ("XX99ZZ0000", PlateFormat.STANDARD, False),  # unknown state
+        ("KA01AB12345", PlateFormat.INVALID, False),  # 5-digit number
+        ("1234", PlateFormat.INVALID, False),
+    ],
+)
+def test_parse(text, fmt, valid):
+    res = parse(text)
+    assert res.format is fmt
+    assert res.is_valid is valid
+
+
+def test_split_lines_detects_separator():
+    assert split_lines("TN09\nBX4321") == ("TN09", "BX4321")
+    assert split_lines("KA01|AB1234") == ("KA01", "AB1234")
+    assert split_lines("KA01AB1234") == ("KA01AB1234",)
+    assert split_lines(None) == ()
+
+
+def test_char_class_pattern():
+    assert char_class_pattern("KA01AB1234") == "LLDDLLDDDD"
+
+
+def test_confusable_groups():
+    assert "O" in confusable_group("0")
+    assert confusable_group("8") == frozenset("8B")
+    assert confusable_group("K") is None

@@ -1,0 +1,23 @@
+# One command to reproduce the data analysis:
+#   docker compose run --rm eda
+# Results: ./reports/eda/index.html   (datasets cached in ./datasets)
+services:
+  eda:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: anpr-slff-mlff/eda:0.1.0
+    command: ["eda"]
+    environment:
+      - UVH_IMAGES=${UVH_IMAGES:-600}
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - ./datasets:/app/datasets
+      - ./reports:/app/reports
+
+  tests:
+    image: anpr-slff-mlff/eda:0.1.0
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: ["test"]

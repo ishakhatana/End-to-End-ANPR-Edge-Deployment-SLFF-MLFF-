@@ -1,0 +1,14 @@
+# Data is downloaded, never committed (licences forbid redistribution).
+datasets/
+# Generated reports (a snapshot of the figures is committed under docs/assets/)
+reports/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

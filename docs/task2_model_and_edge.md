@@ -12,7 +12,9 @@
   * **OCR:** 71.5% exact, 5.9% CER;
     1-line 72.5%, 2-line
     68.3%. Converged.
-  * **Plate detector:** mAP50 0.986. Converged.
+  * **Plate detector:** v1 mAP50 0.986 on its own val, but only 31% recall
+    on unseen highway video. **v2** adds two CC0 detector-only sources:
+    own val 0.978, close-ups 0.987, highway recall **63%** (section 4.2).
   * **Vehicle detector:** mAP50 0.495. Still improving, and the
     stage that needs a GPU run.
 * **Orin NX 16 GB plan:** INT8 detectors on the GPU and the FP16 OCR on the
@@ -161,6 +163,35 @@ Results (best epoch 37 of 40, 460 validation crops, grouped split):
   construction (the model is forced towards valid plates). 73% exact on
   grammar-valid labels.
 
+#### 4.1.1 Experiment: synthetic two-wheeler, auto and hand-painted plates
+
+Task 1 (section 8.1) found that two-wheeler plates are 1% of the real data
+and auto plates are absent. The synthetic generator got three new styles,
+drawn character by character with style-specific geometry
+(`anpr/train/synth.py`): **two-wheeler** (small, tightly stacked),
+**auto** (yellow commercial, bold, stacked) and **painted** (letters painted
+on a coloured body, no border, uneven size and spacing). The retrain
+(`configs/ocr_fold_ctc_styles.yaml`) is identical to the baseline except the
+synthetic mix: car 40%, two-wheeler 25%, auto 15%, painted 20%.
+
+| Val slice (460 crops) | Baseline | Styles | Paired test (plates right in one model only) |
+|---|---|---|---|
+| All | **71.5%** | 68.7% | baseline-only 35, styles-only 22, p = 0.11 |
+| Single-line (356) | **72.5%** | 67.7% | 31 vs 14, **p = 0.016** |
+| Two-line (104) | 68.3% | **72.1%** | 4 vs 8, p = 0.39 |
+| Two-wheeler (6) | 1/6 | 2/6 | too few to test |
+| Heavy (160) / car (279) | 75.6% / 71.3% | 73.8% / 67.7% | |
+
+(`python -m anpr.eval.ocr_eval`, tables in [`docs/assets/task2/ocr_eval`](assets/task2/ocr_eval).)
+
+**Verdict: not adopted.** The styles help two-line plates a little, but
+single-line accuracy drops significantly: 60% of the synthetic budget moved
+away from the car-style plates that make up most of the real data. The
+two-wheeler gain is 1 plate out of 6, which proves nothing. Without real
+two-wheeler plates with text, there is no way to show the styles help
+where they are meant to. The baseline stays the default; the styles remain
+available through `synthetic.style_p` for when such data exists.
+
 ### 4.2 Plate detector - YOLO11n, 1 class
 
 * Data: 800 train / 300 val images (stable-hash subset of the grouped
@@ -173,6 +204,27 @@ Results (best epoch 37 of 40, 460 validation crops, grouped split):
   GPU run should mainly improve box tightness (mAP50-95).
 
 ![plate training](assets/task2/plate_results.svg)
+
+**v2 - after an out-of-distribution test (Task 1, section 8.2).** On unseen
+1080p highway video, v1 found only 31% of plates through the full cascade
+(IoU 0.5). v2 fine-tunes v1 for 8 epochs (lr 1e-3) on the same 800 core
+images plus 500 `kedarsai_plates` close-ups and 212 vehicle crops from
+2 highway videos (`deepakat002_highway`). The crops are cut by our vehicle
+detector with the cascade's 5% padding, so training sees what deployment
+sees (`configs/plate_det_yolo11n_v2.yaml`).
+
+| mAP50 unless stated | v1 | v2 |
+|---|---|---|
+| Own val (core, 300 images) | **0.986** | 0.978 (recall 0.929 -> 0.936) |
+| Close-ups (kedarsai val, 300) | 0.910 | **0.987** |
+| Highway vehicle crops (held-out video, 105) | 0.125 | **0.443** |
+| Highway, full cascade: recall @IoU 0.5 / 0.3 | 0.31 / 0.70 | **0.63 / 0.82** |
+| Highway, full cascade: recall @0.3 for plates 16-24 / 24-40 / >=40 px | 4/12, 25/37, 30/35 | 7/12, 31/37, 31/35 |
+
+v2 (`checkpoints/plate_yolo11n_512_v2_best.pt`) is the default plate
+detector. Part of the IoU-0.5 gain is learning the highway labels' looser
+box style, so the IoU-0.3 row is the fairer measure of real misses. Small
+plates (< 24 px) remain the weak point, which matches Task 1 Finding 3.
 
 ### 4.3 Vehicle detector - YOLO11n, 8 canonical classes
 

@@ -1,0 +1,3 @@
+layout,n,exact_raw,exact,cer,off_by_1,off_by_2,off_by_3plus
+single_line,356,0.722,0.725,0.055,0.154,0.065,0.056
+two_line,104,0.683,0.683,0.073,0.183,0.038,0.096

@@ -1,4 +1,4 @@
-.PHONY: setup setup-train data eda train test lint fmt docker-eda docker-test
+.PHONY: setup setup-train data data-extras eda train test lint fmt docker-eda docker-test
 PY ?= python3
 
 setup:        ## install dev dependencies into the current environment
@@ -9,6 +9,8 @@ train:        ## Task 2: train OCR, plate and vehicle detectors, export ONNX
 	bash scripts/train_all.sh
 data:         ## download datasets into ./datasets
 	$(PY) -m anpr.data.download --data-root datasets
+data-extras:  ## download the two CC0 detector-only plate sources (plate detector v2)
+	$(PY) -m anpr.data.download --data-root datasets --sources kedarsai_plates deepakat002_highway
 eda:          ## run the EDA into ./reports/eda
 	$(PY) -m anpr.eda.run --data-root datasets --out reports/eda
 test:

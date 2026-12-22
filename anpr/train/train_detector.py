@@ -20,9 +20,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from anpr.data.registry import load_all
+from anpr.data.registry import load_all, load_with_extras
 from anpr.train.utils import load_config, parse_overrides, run_metadata, seed_everything, write_json
-from anpr.train.yolo_export import export_yolo
+from anpr.train.yolo_export import export_vehicle_crops, export_yolo
 
 logger = logging.getLogger("anpr.train.detector")
 
@@ -41,8 +41,22 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
     seed_everything(cfg["seed"])
     data_dir = Path(cfg["yolo_dir"])
     if not (data_dir / "data.yaml").is_file() or cfg.get("rebuild_data", False):
-        stats = export_yolo(load_all(Path(cfg["data_root"])), data_dir, cfg["task"], cfg.get("max_images"))
-        write_json(data_dir / "export_stats.json", stats.__dict__)
+        data_root = Path(cfg["data_root"])
+        extras = cfg.get("extra_sources") or {}
+        records = load_with_extras(data_root, list(extras)) if extras else load_all(data_root)
+        core = [r for r in records if r.source not in extras]
+        stats = export_yolo(core, data_dir, cfg["task"], cfg.get("max_images"))
+        export_info: dict[str, Any] = {"core": stats.__dict__}
+        # Detector-only extras: "frames" -> vehicle crops (as deployed), "images" -> as-is.
+        for key, spec in extras.items():
+            recs = [r for r in records if r.source == key]
+            if spec.get("mode") == "vehicle_crops":
+                export_info[key] = export_vehicle_crops(
+                    recs, data_dir, Path(cfg["vehicle_weights"]), max_per_split=spec.get("max_images")
+                )
+            else:
+                export_info[key] = export_yolo(recs, data_dir, cfg["task"], spec.get("max_images")).__dict__
+        write_json(data_dir / "export_stats.json", export_info)
 
     project = Path(cfg["run_dir"]).resolve()
     model = YOLO(cfg["weights"])

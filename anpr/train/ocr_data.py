@@ -188,7 +188,14 @@ class SynthPlateDataset(Dataset):
     """On-the-fly synthetic plates; :meth:`set_epoch` shifts indices so every epoch sees new plates."""
 
     def __init__(
-        self, length: int, height: int, width: int, augment: OcrAugment, seed: int, two_line_ratio: float
+        self,
+        length: int,
+        height: int,
+        width: int,
+        augment: OcrAugment,
+        seed: int,
+        two_line_ratio: float,
+        style_p: tuple[float, ...] | None = None,
     ) -> None:
         from anpr.train.synth import SynthPlates
 
@@ -196,7 +203,8 @@ class SynthPlateDataset(Dataset):
         self.height = height
         self.width = width
         self.augment = augment
-        self.generator = SynthPlates(seed=seed, two_line_ratio=two_line_ratio)
+        kwargs = {"style_p": tuple(style_p)} if style_p else {}
+        self.generator = SynthPlates(seed=seed, two_line_ratio=two_line_ratio, **kwargs)
         self.epoch = 0
 
     def set_epoch(self, epoch: int) -> None:

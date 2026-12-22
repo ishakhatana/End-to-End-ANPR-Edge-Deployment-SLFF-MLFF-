@@ -1,0 +1,45 @@
+# A/B variant of ocr_fold_ctc.yaml: identical except the synthetic plate STYLES.
+# Adds two-wheeler, auto-rickshaw and hand-painted plate styles (Task 1 gap: real
+# 2W/3W plates are ~1% of the data). style_p = [car, two_wheeler, auto, painted].
+name: fold_ctc_48x144_styles
+seed: 42
+device: auto
+threads: 2
+workers: 2
+data_root: datasets
+cache_dir: datasets/_cache/ocr_crops
+run_dir: runs/ocr
+epochs: 40
+patience: 12
+batch_size: 32
+lr: 0.001
+warmup_pct: 0.1
+weight_decay: 0.0001
+two_line_boost: 2.0
+synthetic:
+  per_epoch: 5000
+  epochs: 14
+  two_line_ratio: 0.5
+  style_p:
+  - 0.4
+  - 0.25
+  - 0.15
+  - 0.2
+model:
+  height: 48
+  width: 144
+  backbone: resnet18
+  pretrained: true
+  context_channels: 192
+  context_layers: 2
+  dropout: 0.1
+augment:
+  jitter_out: 0.1
+  jitter_in: 0.03
+  max_rotate_deg: 5.0
+  perspective: 0.06
+  p_lowres: 0.35
+  p_blur: 0.3
+  p_photometric: 0.8
+  p_gray: 0.15
+  p_noise: 0.3

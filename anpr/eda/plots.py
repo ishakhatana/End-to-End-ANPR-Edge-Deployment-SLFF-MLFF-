@@ -416,3 +416,35 @@ def plot_anomaly_counts(anomalies: pd.DataFrame, out: Path) -> Path:
         [plt.Rectangle((0, 0), 1, 1, color=sev_color[s]) for s in sev_present], sev_present, loc="lower right"
     )
     return _save(fig, out)
+
+
+def plot_plates_by_vehicle(plates: pd.DataFrame, out: Path) -> Path:
+    """Plates per (audited) vehicle group, split by layout - where the 2-line plates come from."""
+    order = ["car", "heavy", "two_wheeler", "unknown"]
+    piv = plates.groupby(["vehicle_group", "layout"]).size().unstack(fill_value=0).reindex(order).fillna(0)
+    fig, ax = plt.subplots(figsize=(7.5, 3.0))
+    left = np.zeros(len(piv))
+    for lay in ["single_line", "two_line"]:
+        if lay not in piv:
+            continue
+        vals = piv[lay].to_numpy()
+        ax.barh(
+            piv.index,
+            vals,
+            left=left,
+            color=LAYOUT_COLORS[lay],
+            height=0.55,
+            label=lay,
+            edgecolor="white",
+            linewidth=2,
+        )
+        left += vals
+    for y, total in enumerate(left):
+        ax.text(
+            total + 8, y, f"{int(total)} ({total / left.sum():.1%})", va="center", fontsize=9, color=TEXT_2
+        )
+    ax.set_xlabel("plates")
+    ax.set_title("Plates per vehicle group (detector-linked, audited) - two-wheelers are ~1%")
+    ax.legend(loc="lower right")
+    ax.invert_yaxis()
+    return _save(fig, out)

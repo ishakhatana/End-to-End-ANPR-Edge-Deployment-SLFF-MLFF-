@@ -1,0 +1,32 @@
+# Plate detector v2: fine-tunes v1 (plate_yolo11n_512) with two CC0 detector-only sources,
+# added after the out-of-distribution test (docs/task1_data_analysis.md section 8):
+#   kedarsai_plates      close-ups incl. many two-wheelers, used as-is
+#   deepakat002_highway  1080p highway frames, cut into vehicle crops exactly as the cascade does
+# Core data and caps are unchanged from v1 so the core val numbers stay comparable.
+name: plate_yolo11n_512_v2
+task: plates
+seed: 42
+data_root: datasets
+yolo_dir: datasets/_yolo/plates_v2
+run_dir: runs/detect
+weights: runs/detect/plate_yolo11n_512/weights/best.pt
+vehicle_weights: runs/detect/vehicle_yolo11n_640/weights/best.pt
+max_images: {train: 800, val: 300}
+extra_sources:
+  kedarsai_plates: {mode: images, max_images: {train: 500, val: 300}}
+  deepakat002_highway: {mode: vehicle_crops}
+epochs: 8
+patience: 0
+imgsz: 512
+batch: 16
+device: cpu
+workers: 2
+optimizer: AdamW
+lr0: 0.001
+cos_lr: true
+close_mosaic: 2
+fliplr: 0.0
+degrees: 3.0
+scale: 0.5
+deterministic: true
+amp: false

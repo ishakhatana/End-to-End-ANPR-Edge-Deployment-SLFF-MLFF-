@@ -146,8 +146,9 @@ def plate_checks(plates: pd.DataFrame) -> list[dict]:
         "plate",
         "invalid_format",
         "warning",
-        lambda r: f"'{r.text}' ({r.pattern})"
-        + (f" -> fix '{r.repair}' [{r.repair_pairs}]" if r.repair else ""),
+        lambda r: (
+            f"'{r.text}' ({r.pattern})" + (f" -> fix '{r.repair}' [{r.repair_pairs}]" if r.repair else "")
+        ),
     )
     unk = texted[(texted["format"] == "standard") & ~texted["state_known"]]
     rows += _rows(unk, "plate", "unknown_state_code", "warning", lambda r: f"state='{r.state}' in '{r.text}'")

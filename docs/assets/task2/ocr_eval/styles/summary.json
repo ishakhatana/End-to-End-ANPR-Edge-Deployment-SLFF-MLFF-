@@ -1,0 +1,193 @@
+{
+  "checkpoint": "runs/ocr/fold_ctc_48x144_styles/best.pt",
+  "overall": {
+    "all": "all",
+    "n": 460,
+    "exact_raw": 0.685,
+    "exact": 0.687,
+    "cer": 0.062,
+    "off_by_1": 0.176,
+    "off_by_2": 0.078,
+    "off_by_3plus": 0.059
+  },
+  "layout": [
+    {
+      "layout": "single_line",
+      "n": 356,
+      "exact_raw": 0.677,
+      "exact": 0.677,
+      "cer": 0.06,
+      "off_by_1": 0.188,
+      "off_by_2": 0.079,
+      "off_by_3plus": 0.056
+    },
+    {
+      "layout": "two_line",
+      "n": 104,
+      "exact_raw": 0.712,
+      "exact": 0.721,
+      "cer": 0.066,
+      "off_by_1": 0.135,
+      "off_by_2": 0.077,
+      "off_by_3plus": 0.067
+    }
+  ],
+  "source": [
+    {
+      "source": "saisirishan_plates",
+      "n": 337,
+      "exact_raw": 0.668,
+      "exact": 0.665,
+      "cer": 0.069,
+      "off_by_1": 0.19,
+      "off_by_2": 0.08,
+      "off_by_3plus": 0.065
+    },
+    {
+      "source": "witvix_trucks",
+      "n": 120,
+      "exact_raw": 0.733,
+      "exact": 0.75,
+      "cer": 0.043,
+      "off_by_1": 0.133,
+      "off_by_2": 0.075,
+      "off_by_3plus": 0.042
+    },
+    {
+      "source": "datacluster_plates",
+      "n": 3,
+      "exact_raw": 0.667,
+      "exact": 0.667,
+      "cer": 0.034,
+      "off_by_1": 0.333,
+      "off_by_2": 0.0,
+      "off_by_3plus": 0.0
+    }
+  ],
+  "vehicle_class": [
+    {
+      "vehicle_class": "car",
+      "n": 279,
+      "exact_raw": 0.677,
+      "exact": 0.677,
+      "cer": 0.06,
+      "off_by_1": 0.186,
+      "off_by_2": 0.082,
+      "off_by_3plus": 0.054
+    },
+    {
+      "vehicle_class": "heavy",
+      "n": 160,
+      "exact_raw": 0.725,
+      "exact": 0.738,
+      "cer": 0.042,
+      "off_by_1": 0.156,
+      "off_by_2": 0.075,
+      "off_by_3plus": 0.031
+    },
+    {
+      "vehicle_class": "unknown",
+      "n": 15,
+      "exact_raw": 0.533,
+      "exact": 0.467,
+      "cer": 0.205,
+      "off_by_1": 0.2,
+      "off_by_2": 0.0,
+      "off_by_3plus": 0.333
+    },
+    {
+      "vehicle_class": "two_wheeler",
+      "n": 6,
+      "exact_raw": 0.333,
+      "exact": 0.333,
+      "cer": 0.333,
+      "off_by_1": 0.167,
+      "off_by_2": 0.167,
+      "off_by_3plus": 0.333
+    }
+  ],
+  "light": [
+    {
+      "light": "unknown",
+      "n": 340,
+      "exact_raw": 0.668,
+      "exact": 0.665,
+      "cer": 0.068,
+      "off_by_1": 0.191,
+      "off_by_2": 0.079,
+      "off_by_3plus": 0.065
+    },
+    {
+      "light": "day",
+      "n": 70,
+      "exact_raw": 0.771,
+      "exact": 0.786,
+      "cer": 0.04,
+      "off_by_1": 0.1,
+      "off_by_2": 0.057,
+      "off_by_3plus": 0.057
+    },
+    {
+      "light": "night",
+      "n": 50,
+      "exact_raw": 0.68,
+      "exact": 0.7,
+      "cer": 0.047,
+      "off_by_1": 0.18,
+      "off_by_2": 0.1,
+      "off_by_3plus": 0.02
+    }
+  ],
+  "height_bin": [
+    {
+      "height_bin": "40-80px",
+      "n": 115,
+      "exact_raw": 0.635,
+      "exact": 0.626,
+      "cer": 0.096,
+      "off_by_1": 0.165,
+      "off_by_2": 0.087,
+      "off_by_3plus": 0.122
+    },
+    {
+      "height_bin": ">=80px",
+      "n": 113,
+      "exact_raw": 0.814,
+      "exact": 0.823,
+      "cer": 0.045,
+      "off_by_1": 0.071,
+      "off_by_2": 0.053,
+      "off_by_3plus": 0.053
+    },
+    {
+      "height_bin": "24-40px",
+      "n": 90,
+      "exact_raw": 0.611,
+      "exact": 0.611,
+      "cer": 0.058,
+      "off_by_1": 0.256,
+      "off_by_2": 0.1,
+      "off_by_3plus": 0.033
+    },
+    {
+      "height_bin": "16-24px",
+      "n": 88,
+      "exact_raw": 0.739,
+      "exact": 0.739,
+      "cer": 0.042,
+      "off_by_1": 0.148,
+      "off_by_2": 0.091,
+      "off_by_3plus": 0.023
+    },
+    {
+      "height_bin": "<16px",
+      "n": 54,
+      "exact_raw": 0.556,
+      "exact": 0.574,
+      "cer": 0.061,
+      "off_by_1": 0.333,
+      "off_by_2": 0.056,
+      "off_by_3plus": 0.037
+    }
+  ]
+}

@@ -28,6 +28,7 @@ from anpr.data.layout import DEFAULT_AR_THRESHOLD
 from anpr.data.registry import DATASETS, load_all
 from anpr.eda import gallery, plots
 from anpr.eda.anomalies import PLATE_MIN_HEIGHT_PX, PLATE_SMALL_HEIGHT_PX, find_anomalies
+from anpr.eda.plate_vehicle import load as load_vehicle_links
 from anpr.eda.report import render_html, render_markdown
 from anpr.eda.stats import (
     LayoutCalibration,
@@ -98,6 +99,18 @@ def build_findings(
                 f"Vehicle identity repeats: {len(multi)} registration numbers appear in more than one image "
                 f"({int(multi.sum())} images). Different photos of one vehicle are grouped together for the "
                 "split, otherwise the OCR could memorise a plate seen in train and be scored on it in val."
+            )
+        if "vehicle_group" in p and (p.vehicle_group != "unlinked").any():
+            vg = p.vehicle_group.value_counts()
+            two = p[p.layout == "two_line"].vehicle_group.value_counts()
+            f.append(
+                "Plates by vehicle (COCO detector + source prior, audited): "
+                + ", ".join(f"{k}={n} ({_pct(n, len(p))})" for k, n in vg.items())
+                + ". Two-line plates come from: "
+                + ", ".join(f"{k}={n}" for k, n in two.items())
+                + ". Two-wheelers - the main source of two-line plates on Indian roads - are only "
+                f"{_pct(vg.get('two_wheeler', 0), len(p))} of plates, and real auto-rickshaw plates are "
+                "near-absent: the biggest coverage gap in the plate/OCR data."
             )
         tiny = (p.box_h < PLATE_MIN_HEIGHT_PX).sum()
         small = ((p.box_h >= PLATE_MIN_HEIGHT_PX) & (p.box_h < PLATE_SMALL_HEIGHT_PX)).sum()
@@ -200,6 +213,12 @@ def run(data_root: Path, out: Path, val_fraction: float = 0.2) -> dict:
         t.plates["layout_ar_pred"] = pred
         t.plates["est_char_h"] = estimated_char_height(t.plates.box_h, t.plates.layout)
 
+    links = load_vehicle_links()
+    if not t.plates.empty:
+        t.plates["vehicle_group"] = [
+            links.get((u, int(i)), "unlinked") for u, i in zip(t.plates.uid, t.plates.plate_idx, strict=True)
+        ]
+
     anomalies, dups = find_anomalies(t)
 
     for name, df in [
@@ -252,6 +271,11 @@ def run(data_root: Path, out: Path, val_fraction: float = 0.2) -> dict:
                 "Character frequency",
             )
             figures["states"] = (plots.plot_state_codes(t.plates, figs_dir / "10_states.png"), "State codes")
+        if links:
+            figures["by_vehicle"] = (
+                plots.plot_plates_by_vehicle(t.plates, figs_dir / "16_plates_by_vehicle.png"),
+                "Plates per vehicle group",
+            )
         figures["pos"] = (
             plots.plot_plate_positions(t.plates, figs_dir / "11_plate_positions.png"),
             "Plate positions",

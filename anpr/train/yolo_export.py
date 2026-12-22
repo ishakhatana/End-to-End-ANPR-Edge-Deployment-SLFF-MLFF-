@@ -112,3 +112,72 @@ def export_yolo(
     stats = ExportStats(images, boxes, dropped)
     logger.info("exported %s: %s", task, stats)
     return stats
+
+
+def export_vehicle_crops(
+    records: list[ImageRecord],
+    out_dir: Path,
+    vehicle_weights: Path,
+    pad: float = 0.05,
+    imgsz: int = 640,
+    conf: float = 0.25,
+    max_per_split: dict[str, int] | None = None,
+    keep_negatives: bool = False,
+) -> dict[str, int]:
+    """Append plate-detector samples cut the way the deployed cascade cuts them.
+
+    Whole highway frames are the wrong input for a plate detector that runs on
+    vehicle crops: at ``imgsz`` 512 a 24-px plate in a 1080p frame shrinks to
+    about 6 px. So each frame goes through the vehicle detector, each vehicle
+    box is padded by ``pad`` (as in :class:`anpr.models.pipeline.AnprPipeline`)
+    and cut out, and the plates whose centre lies inside become its labels.
+    Crops with no labelled plate are dropped unless ``keep_negatives``: in
+    highway footage most of them are distant vehicles whose plates were simply
+    not annotated, so as negatives they would teach the model to miss plates.
+    Crops are written as JPEG
+    (they are new pixels, not links) into ``out_dir/images/<split>``.
+    """
+    import cv2
+    from ultralytics import YOLO
+
+    model = YOLO(str(vehicle_weights))
+    counts: dict[str, int] = {}
+    for split in ("train", "val"):
+        subset = sorted((r for r in records if r.split == split), key=lambda r: stable_hash(r.uid))
+        img_dir, lbl_dir = out_dir / "images" / split, out_dir / "labels" / split
+        img_dir.mkdir(parents=True, exist_ok=True)
+        lbl_dir.mkdir(parents=True, exist_ok=True)
+        n = 0
+        cap = (max_per_split or {}).get(split)
+        for rec in subset:
+            if cap is not None and n >= cap:
+                break
+            frame = cv2.imread(str(rec.path))
+            if frame is None:
+                continue
+            h, w = frame.shape[:2]
+            res = model.predict(frame, imgsz=imgsz, conf=conf, device="cpu", verbose=False)[0]
+            for k, (vx0, vy0, vx1, vy1) in enumerate(res.boxes.xyxy.tolist()):
+                px, py = (vx1 - vx0) * pad, (vy1 - vy0) * pad
+                x0, y0 = int(max(vx0 - px, 0)), int(max(vy0 - py, 0))
+                x1, y1 = int(min(vx1 + px, w)), int(min(vy1 + py, h))
+                if x1 - x0 < 16 or y1 - y0 < 16:
+                    continue
+                lines = []
+                for p in rec.plates:
+                    cx, cy = p.bbox.center
+                    if x0 <= cx < x1 and y0 <= cy < y1:
+                        b = p.bbox
+                        local = BBox(b.x_min - x0, b.y_min - y0, b.x_max - x0, b.y_max - y0)
+                        line = yolo_line(0, local, x1 - x0, y1 - y0)
+                        if line is not None:
+                            lines.append(line)
+                if not lines and not keep_negatives:
+                    continue
+                stem = f"{rec.source}__{rec.image_id.replace('/', '__')}__v{k}"
+                cv2.imwrite(str(img_dir / f"{stem}.jpg"), frame[y0:y1, x0:x1])
+                (lbl_dir / f"{stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
+                n += 1
+        counts[split] = n
+    logger.info("vehicle-crop export: %s", counts)
+    return counts

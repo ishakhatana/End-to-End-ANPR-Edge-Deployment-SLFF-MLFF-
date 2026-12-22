@@ -37,13 +37,17 @@ logger = logging.getLogger("anpr.download")
 KAGGLE_URL = "https://www.kaggle.com/api/v1/datasets/download/{slug}"
 WITVIX_SLUG = "witvixsystem/indian-truck-license-plates-sample"
 SAISIRISHAN_SLUG = "saisirishan/indian-vehicle-dataset"
+KEDARSAI_SLUG = "kedarsai/indian-license-plates-with-labels"
+DEEPAKAT_SLUG = "deepakat002/indian-vehicle-number-plate-yolo-annotation"
 DATACLUSTER_REPO = "Dataclusterlabspvtltd/indian-number-plates-dataset"
 UVH_REPO = "iisc-aim/UVH-26"
 UVH_REVISION = "v1.0"
 UVH_REMOTE_IMAGES = "data"  # images live in <split>/data/<shard>/<file_name> on the Hub
 
 
-ALL_SOURCES = ["witvix_trucks", "saisirishan_plates", "datacluster_plates", "uvh26"]
+CORE_SOURCES = ["witvix_trucks", "saisirishan_plates", "datacluster_plates", "uvh26"]
+EXTRA_SOURCES = ["kedarsai_plates", "deepakat002_highway"]  # CC0, plate detection only
+ALL_SOURCES = CORE_SOURCES + EXTRA_SOURCES
 
 
 def _done_marker(dest: Path) -> Path:
@@ -173,8 +177,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--sources",
         nargs="+",
-        default=ALL_SOURCES,
+        default=CORE_SOURCES,
         choices=ALL_SOURCES,
+        help="default: the four core sources; add kedarsai_plates deepakat002_highway "
+        "for the detector-only extras",
     )
     parser.add_argument("--uvh-train-images", type=int, default=600)
     parser.add_argument("--uvh-val-images", type=int, default=300)
@@ -186,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
         "witvix_trucks": lambda d: download_kaggle(WITVIX_SLUG, d, args.force),
         "saisirishan_plates": lambda d: download_kaggle(SAISIRISHAN_SLUG, d, args.force),
         "datacluster_plates": lambda d: download_datacluster(d, args.force),
+        "kedarsai_plates": lambda d: download_kaggle(KEDARSAI_SLUG, d, args.force),
+        "deepakat002_highway": lambda d: download_kaggle(DEEPAKAT_SLUG, d, args.force),
         "uvh26": lambda d: download_uvh26(d, args.uvh_train_images, args.uvh_val_images, args.force),
     }
     failed = []

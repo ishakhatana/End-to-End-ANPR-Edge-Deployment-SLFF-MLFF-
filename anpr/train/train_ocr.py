@@ -157,6 +157,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
             OcrAugment(**cfg.get("augment", {}), seed=cfg["seed"] + 1),
             seed=cfg["seed"],
             two_line_ratio=synth_cfg.get("two_line_ratio", 0.5),
+            style_p=synth_cfg.get("style_p"),
         )
         if synth_cfg.get("per_epoch")
         else None

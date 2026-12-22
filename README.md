@@ -46,6 +46,8 @@ Task 1 doc):
 | [Witvix Indian Truck Plates](https://www.kaggle.com/datasets/witvixsystem/indian-truck-license-plates-sample) | plates + OCR | 470 imgs / 589 plates | 69% two-line, 43% night, **explicit layout labels** | CC BY-NC 4.0 |
 | [Indian vehicle licence plates](https://www.kaggle.com/datasets/saisirishan/indian-vehicle-dataset) (Sai Sirisha N. et al.) | plates + OCR | 1,697 imgs | 40 state codes, mostly cars, web + video frames | CC BY-NC-ND 4.0 |
 | [DataCluster Indian Number Plates](https://huggingface.co/datasets/Dataclusterlabspvtltd/indian-number-plates-dataset) (sample) | plates + OCR | 47 imgs | 2W / 3W / tractors, 1080p+ | CC BY-NC-ND 4.0 |
+| [Indian License Plates with Labels](https://www.kaggle.com/datasets/kedarsai/indian-license-plates-with-labels) (kedarsai) | plate detection only | 2,021 imgs | close-ups, many two-wheelers; added after an out-of-distribution test | CC0 1.0 |
+| [Indian vehicle number plate YOLO annotation](https://www.kaggle.com/datasets/deepakat002/indian-vehicle-number-plate-yolo-annotation) (deepakat002) | plate detection only | 160 frames | 1080p multi-lane highway video - the only open MLFF-like plate boxes found | CC0 1.0 |
 
 The datasets are **downloaded, never committed** (licences forbid redistribution); the docs show only a few small, credited example excerpts.
 
@@ -56,6 +58,8 @@ The datasets are **downloaded, never committed** (licences forbid redistribution
 3. **MLFF is resolution-bound.** Projecting a physical plate onto UVH-26 vehicle boxes gives a median car plate height of about **12 px** at 1080p. -> Plates are read from full-resolution crops, and camera optics need to be sized per lane.
 4. **Leakage hides in plain sight.** There are 69 near-duplicate image pairs and 219 plate numbers that appear in several images. A naive split leaks 20 duplicate pairs into val. -> Splits are grouped by video, by duplicate cluster and by plate number, which gives 0 leaked pairs.
 5. **Night is a separate domain** (night plate crops are about 45% less sharp). **Heavy vehicles are rare** (truck 3.8%, bus 3.4%). -> Every metric is reported sliced by day/night, and training uses class-balanced sampling.
+6. **Two-wheeler plates are 1% of the plate data** (cars 52%, trucks/buses 40%), and the OCR reads only 1 of 6 of them exactly. Synthetic two-wheeler/auto/painted plates did not fix it (Task 2, 4.1.1); real labelled two-wheeler plates are the top data gap.
+7. **The plate detector did not transfer to highway video** (31% recall on an unseen CC0 highway set, vs 0.99 mAP50 on its own val). Adding two CC0 detector-only sources raised it to 63% (Task 1, section 8).
 
 ![aspect ratio by layout](docs/assets/eda/06_aspect_ratio.png)
 
@@ -69,7 +73,7 @@ frame (1080p) -> vehicle YOLO11n @640 -> full-res vehicle crop -> plate YOLO11n 
 | Stage | Model | Val result (CPU-scoped training) | Orin NX plan |
 |---|---|---|---|
 | Vehicle detection | YOLO11n, 8 Indian classes, 2.6 M params | mAP50 0.495 (still rising after 10 CPU epochs; needs the GPU run) | INT8, GPU, ~3 ms |
-| Plate detection | YOLO11n, 1 class, on vehicle crops | mAP50 0.986, recall 0.929 (converged) | INT8, GPU, ~2 ms per crop |
+| Plate detection | YOLO11n, 1 class, on vehicle crops | v2: mAP50 0.978 own val, 0.987 unseen close-ups; 63% recall on unseen highway video (v1: 31%) | INT8, GPU, ~2 ms per crop |
 | OCR | **Fold-CTC**: ResNet-18 stem, 2 feature rows unfolded into one CTC sequence, conv-only, 0.88 M params | **71.5% exact, 5.9% CER**; 1-line 72.5% / 2-line 68.3% (converged) | FP16 on DLA |
 
 Why it is built this way:

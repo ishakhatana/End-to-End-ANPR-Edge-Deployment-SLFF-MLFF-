@@ -1,0 +1,7 @@
+checkpoint,slice,images,mAP50,mAP50_95,precision,recall
+v1,core,300,0.986,0.771,0.962,0.929
+v1,deepakat002_highway,105,0.125,0.026,0.351,0.321
+v1,kedarsai_plates,300,0.91,0.399,0.868,0.827
+v2,core,300,0.978,0.766,0.93,0.936
+v2,deepakat002_highway,105,0.443,0.152,0.521,0.624
+v2,kedarsai_plates,300,0.987,0.708,0.988,0.985

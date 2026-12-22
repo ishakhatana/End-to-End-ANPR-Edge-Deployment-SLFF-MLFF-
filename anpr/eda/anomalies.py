@@ -52,7 +52,13 @@ def image_checks(images: pd.DataFrame) -> list[dict]:
     rows: list[dict] = []
     if images.empty:
         return rows
-    rows += _rows(images[~images["readable"]], "image", "unreadable_image", "error", "cv2 failed")
+    rows += _rows(
+        images[~images["readable"]],
+        "image",
+        "unreadable_image",
+        "error",
+        lambda r: "cannot decode file" if r.get("file_exists", True) else "image file missing (label exists)",
+    )
     ok = images[images["readable"] & (images["width"] > 0)]
     mismatch = ok[(ok["decoded_width"] != ok["width"]) | (ok["decoded_height"] != ok["height"])]
     rows += _rows(

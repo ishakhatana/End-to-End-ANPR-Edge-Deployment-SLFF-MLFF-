@@ -443,7 +443,68 @@ decoder), trained with layout-balanced sampling and evaluated per layout.
 | near_duplicate / split_leakage | 68 / 1 | grouped split; the 1 leak is in the published UVH-26 split |
 | very_dark | 34 | night slice |
 | size_mismatch / unreadable_image | 4 / 1 | excluded |
+
+Every anomaly kind is explained with a reference image in 5.9.
 | extreme_aspect_ratio, text_length_outlier, vehicle_too_small | 3 / 5 / 2 | manual check |
+
+### 5.9 Anomaly reference - what `anomalies.csv` contains
+
+**Who decides what is an anomaly?** These checks are **ours, not the datasets'**.
+The open datasets only provide images and labels (boxes, plate text, vehicle
+classes); none of them flags its own problems. Every check below is a rule
+written for this project in [`anpr/eda/anomalies.py`](../anpr/eda/anomalies.py),
+with the reason for each threshold next to it in the code. An "anomaly" is
+therefore *anything worth a second look* - a broken file, a probably-wrong
+label, or a valid but hard sample - not necessarily an error.
+
+**Where the file is.** `reports/eda/tables/anomalies.csv`, written by
+`docker compose run --rm eda` (or `make eda`). It is generated, not committed.
+
+**How to read one row.**
+
+| Column | Meaning |
+|---|---|
+| `source` | dataset: `witvix_trucks`, `saisirishan_plates`, `datacluster_plates`, `uvh26` |
+| `uid` | the image (dataset + file name) |
+| `object` | what was checked: the **image**, one **plate** label, or one **vehicle** label |
+| `index` | for plates, which plate in the image (0 = first); `-1` otherwise |
+| `kind` | which rule fired (table below) |
+| `severity` | **error** = broken, excluded or must be fixed - **warning** = probably a wrong or unusable label, review it - **info** = valid but difficult, kept and tracked |
+| `detail` | the measured value that triggered the rule (and, for text, the suggested fix) |
+
+Example: `saisirishan_plates, saisirishan_plates/State-wise_OLX/AN/AN10, plate, 0,
+plate_too_small, warning, h=13px single_line` - the first plate in image AN10 is
+13 px tall, too small to read reliably.
+
+**The rules (744 rows in the default run).** Reference images are real
+examples from the data; the caption under each says what it shows.
+
+| Kind (severity) | Rule | Why this threshold | Count | Reference image | What we do |
+|---|---|---|---|---|---|
+| `unreadable_image` (error) | the image cannot be opened | nothing to train or evaluate on | 1 | <img src="assets/eda/anomalies/unreadable_image.png" width="340"> | excluded (here the label file exists but `MH5.jpg` is missing from the dataset) |
+| `size_mismatch` (error) | image size written in the label file differs from the real image | boxes are then placed relative to the wrong canvas | 4 | <img src="assets/eda/anomalies/size_mismatch.png" width="340"> | excluded |
+| `split_leakage` (error) | two near-identical images are in train **and** val | val would score memory, not generalisation | 1 | <img src="assets/eda/anomalies/split_leakage.png" width="340"> | only in UVH-26's own published split; documented, kept as published |
+| `near_duplicate` (warning) | two images' 64-bit fingerprints (dHash) differ by <= 4 bits | <= 4 bits = same photo after resizing / re-compression | 68 | <img src="assets/eda/anomalies/near_duplicate.png" width="340"> | grouped so both copies land on the same side of the split |
+| `very_dark` (info) | mean brightness < 50 (of 255) | below this, night glare / noise dominates the plate | 34 | <img src="assets/eda/anomalies/very_dark.png" width="340"> | kept; part of the night slice |
+| `plate_too_small` (warning) | plate box < 16 px tall | characters are then ~7-9 px tall (2-line: ~5 px) - below what OCR can read | 161 | <img src="assets/eda/anomalies/plate_too_small.png" width="340"> | kept for the detector, excluded from OCR scoring |
+| `plate_small` (info) | plate box 16-23 px tall | borderline readable; the main MLFF difficulty | 367 | <img src="assets/eda/anomalies/plate_small.png" width="340"> | kept; reported as its own group |
+| `extreme_aspect_ratio` (warning) | box width/height < 0.8 or > 7 | upright Indian plates are ~1.4-5; outside that the box is usually wrong | 3 | <img src="assets/eda/anomalies/extreme_aspect_ratio.png" width="340"> | manual check (this one is a real plate mounted sideways) |
+| `missing_text` (warning) | plate has a box but no transcription | cannot supervise OCR | 27 | <img src="assets/eda/anomalies/missing_text.png" width="340"> | detection-only sample |
+| `invalid_format` (warning) | text breaks the Indian pattern (state letters, RTO digits, series letters, number; or BH series) | the grammar of real plates; `detail` gives a grammar-guided fix when one exists | 69 | <img src="assets/eda/anomalies/invalid_format.png" width="340"> | review queue - never auto-fixed (some are real special plates, see Finding 2) |
+| `unknown_state_code` (warning) | pattern is right but the first two letters are not an Indian state/UT code | 41 valid codes incl. legacy ones (OR, UA, CT, TS) | 2 | <img src="assets/eda/anomalies/unknown_state_code.png" width="340"> | review (often a typo, here a non-Indian plate) |
+| `text_length_outlier` (warning) | text shorter than 6 or longer than 11 characters | shortest/longest valid Indian registrations | 5 | <img src="assets/eda/anomalies/text_length_outlier.png" width="340"> | review (here a temporary registration) |
+| `vehicle_too_small` (info) | vehicle box narrower or shorter than 16 px | below this even the vehicle detector struggles; its plate is invisible | 2 | <img src="assets/eda/anomalies/vehicle_too_small.png" width="340"> | kept |
+
+**Rules that ran but found nothing** (so they never appear in the file):
+empty/degenerate boxes, boxes outside the image, duplicate plate boxes,
+overlapping vehicle boxes with conflicting classes, images without any label.
+
+**Reading the totals.** Size dominates (528 of 744 rows are
+`plate_small` + `plate_too_small`), real errors are rare (6), and 677 of the
+744 rows come from the web/OLX/video source - the lowest-quality dataset.
+In Excel/Numbers, filter `severity = error` for what must be fixed, or
+`kind = invalid_format` for the label-review queue with suggested fixes.
+Reference images are regenerated with `python scripts/make_anomaly_examples.py`.
 
 ## 6. What I would do next (data-centric)
 

@@ -43,6 +43,7 @@ def _image_row(rec: ImageRecord) -> tuple[dict, list[float]]:
         "subset": rec.attributes.get("subset", ""),
         "group": rec.attributes.get("group", ""),
         "readable": stats.readable,
+        "file_exists": rec.path.is_file(),
         "decoded_width": stats.decoded_width,
         "decoded_height": stats.decoded_height,
         "brightness": stats.brightness,

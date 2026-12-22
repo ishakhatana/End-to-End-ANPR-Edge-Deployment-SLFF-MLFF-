@@ -47,7 +47,7 @@ Task 1 doc):
 | [Indian vehicle licence plates](https://www.kaggle.com/datasets/saisirishan/indian-vehicle-dataset) (Sai Sirisha N. et al.) | plates + OCR | 1,697 imgs | 40 state codes, mostly cars, web + video frames | CC BY-NC-ND 4.0 |
 | [DataCluster Indian Number Plates](https://huggingface.co/datasets/Dataclusterlabspvtltd/indian-number-plates-dataset) (sample) | plates + OCR | 47 imgs | 2W / 3W / tractors, 1080p+ | CC BY-NC-ND 4.0 |
 
-Images are **downloaded, never committed** (licences forbid redistribution).
+The datasets are **downloaded, never committed** (licences forbid redistribution); the docs show only a few small, credited example excerpts.
 
 ### Key EDA findings
 

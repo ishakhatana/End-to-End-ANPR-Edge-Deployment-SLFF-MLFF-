@@ -94,3 +94,53 @@ def scene_gallery(
     fig.savefig(out, facecolor="white")
     plt.close(fig)
     return out
+
+
+def audit_gallery(
+    audit_rows: list[dict[str, str]],
+    plates: pd.DataFrame,
+    images: pd.DataFrame,
+    inferred: str,
+    out: Path,
+    cols: int = 8,
+) -> Path | None:
+    """Contact sheet of every manually audited plate whose layout was inferred as ``inferred``.
+
+    Each crop is captioned with its index in ``data_audits/layout_audit.csv``
+    (row number, header = 0) and the audited label, coloured green when the
+    aspect-ratio rule agreed with the human audit and red when it did not.
+    This is how the audit can be re-checked visually on any machine that has
+    downloaded the data (the images themselves are never committed).
+    """
+    rows = [(i + 1, r) for i, r in enumerate(audit_rows) if r["inferred_layout"] == inferred]
+    if not rows:
+        return None
+    paths = images.set_index("uid")["path"]
+    by_key = plates.set_index(["uid", "plate_idx"])
+    n_rows = int(np.ceil(len(rows) / cols))
+    fig, axes = plt.subplots(n_rows, cols, figsize=(cols * 2.1, n_rows * 1.55))
+    for ax in np.atleast_1d(axes).ravel():
+        ax.axis("off")
+    correct = 0
+    for ax, (line_no, r) in zip(np.atleast_1d(axes).ravel(), rows, strict=False):
+        key = (r["uid"], int(r["plate_idx"]))
+        if key not in by_key.index or r["uid"] not in paths:
+            ax.set_title(f"#{line_no} missing", fontsize=7)
+            continue
+        crop = plate_crop(paths[r["uid"]], by_key.loc[key])
+        if crop is not None:
+            ax.imshow(crop)
+        ok = r["audited_layout"] == inferred
+        correct += ok
+        colour = "#008a17" if ok else ("#9c9c9c" if r["audited_layout"] == "unclear" else "#ec4647")
+        ax.set_title(f"#{line_no}  audit: {r['audited_layout']}", fontsize=7, color=colour)
+    judged = sum(r["audited_layout"] != "unclear" for _, r in rows)
+    fig.suptitle(
+        f"Layout audit - plates the aspect-ratio rule called '{inferred}': {correct}/{judged} confirmed "
+        "(green = rule right, red = rule wrong, grey = unclear; #n = row in layout_audit.csv)",
+        x=0.01,
+        ha="left",
+        fontsize=10,
+        fontweight="bold",
+    )
+    return _save(fig, out)

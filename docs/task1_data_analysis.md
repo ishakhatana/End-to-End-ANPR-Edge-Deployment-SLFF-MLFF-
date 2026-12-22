@@ -169,6 +169,13 @@ the licences forbid redistributing derivatives.
   single-line plates were correct, but only 15/46 inferred two-line plates
   (2 unclear). Audited labels override the rule for those plates
   (`layout_source = audit`).
+  To see the audited plates, run the EDA and open
+  `reports/eda/figures/g7_layout_audit_two_line.png` and
+  `g7_layout_audit_single_line.png`, or the *Layout audit* panels in
+  `reports/eda/index.html`. Each crop is labelled `#n`, its row in
+  `data_audits/layout_audit.csv`, and coloured by whether the rule agreed
+  with the audit. The crops are generated locally from the downloaded data
+  and not committed, for licence reasons.
 * Two-line plates also differ in *where* the text breaks (`MH47A / V6753`
   vs `NL01 / AC8010`): the split point is not fixed, another reason to
   avoid a hard-coded "split the crop in half" pre-processor.

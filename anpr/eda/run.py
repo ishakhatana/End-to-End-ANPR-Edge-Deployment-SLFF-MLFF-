@@ -335,6 +335,14 @@ def run(data_root: Path, out: Path, val_fraction: float = 0.2) -> dict:
         naive_leak = int(
             sum(naive.get(a) != naive.get(b) for a, b in zip(dups.uid_a, dups.uid_b, strict=True))
         )
+    audit_rows = load_layout_audit()
+    for lay in ("two_line", "single_line"):
+        figures[f"g_audit_{lay}"] = (
+            gallery.audit_gallery(
+                audit_rows, t.plates, t.images, lay, figs_dir / f"g7_layout_audit_{lay}.png"
+            ),
+            f"Layout audit: inferred {lay}",
+        )
     findings = build_findings(t, anomalies, dups, calib, naive_leak)
     headline = {
         "images": len(t.images),

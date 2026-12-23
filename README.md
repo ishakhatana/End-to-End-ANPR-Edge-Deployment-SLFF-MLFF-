@@ -65,35 +65,97 @@ The datasets are **downloaded, never committed** (licences forbid redistribution
 
 ## Models (Task 2)
 
+Full write-up: [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md).
+This section is the short version.
+
+**The problem in one sentence.** Read Indian plates, 1-line and 2-line, on
+vehicles that fill only a small part of a 1080p gantry frame, for many
+cameras on one Orin NX.
+
 ```
-frame (1080p) -> vehicle YOLO11n @640 -> full-res vehicle crop -> plate YOLO11n @512
-              -> Fold-CTC OCR 48x144 (1-line AND 2-line, one model) -> Indian grammar repair
+1080p frame -> [vehicle YOLO11n @640] -> full-res vehicle crop -> [plate YOLO11n @512]
+            -> plate crop -> [Fold-CTC OCR 48x144, reads 1-line AND 2-line] -> Indian grammar repair -> plate text
 ```
 
-| Stage | Model | Val result (CPU-scoped training) | Orin NX plan |
+| Stage | Model | Why this one | Result on held-out data | Status |
+|---|---|---|---|---|
+| Vehicle detection | YOLO11n, 8 Indian classes, 2.6 M params | smallest modern detector; the frame is only used to *find* vehicles, so 640 px is enough | mAP50 **0.495** (car 0.84, 2W 0.79, truck 0.36); finds the vehicle for 98.5% of plates on unseen highway video | **not converged** (CPU budget); needs the GPU run |
+| Plate detection | YOLO11n, 1 class, on vehicle crops | runs on the crop at native resolution, where a 12 px plate becomes ~33 px | v2: own val mAP50 **0.978**, unseen close-ups 0.987, unseen highway recall **63%** (v1: 31%) | converged |
+| OCR | **Fold-CTC** (our design), conv-only, 0.88 M params | one model reads both layouts; every layer runs on the Orin's DLA and quantises cleanly | **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3% | converged |
+
+### Why it is built this way - three decisions
+
+1. **A cascade, not one big detector.** A typical car plate is ~12 px tall
+   in a 1080p frame (Task 1). Shrinking the frame to 640 px for one detector
+   makes it ~4 px - too small to find; even 1280 px gives ~8 px at 4x the
+   compute. Cutting each vehicle from the *full-resolution* frame and
+   resizing the crop to 512 px turns that plate into ~33 px.
+2. **One OCR for both layouts, no router.** Task 1 showed box shape cannot
+   tell 1-line from 2-line plates (15 of 46 right). Standard readers (LPRNet,
+   CRNN) squeeze the plate into one row, so stacked lines overlap. Fold-CTC
+   keeps **two feature rows** and reads the top row, then the bottom row, as
+   one 72-step CTC sequence. A two-line plate comes out line 1 then line 2;
+   a single-line plate uses one row. The model learns this alone - nobody
+   tells it the layout:
+
+   ![Fold-CTC on a real two-line and single-line plate](docs/assets/task2/fold_ctc_explained.png)
+
+3. **Small and conv-only, for the edge.** YOLO11n detectors in INT8 on the
+   GPU; the OCR (convolution, batch-norm, ReLU, pooling only - no LSTM or
+   attention) in FP16 on the DLA. Estimate: ~5 ms of GPU per frame, roughly
+   **6-8 cameras at 25 fps per Orin NX**; the limits are video decoding and
+   the vehicle stage, not the 16 GB of memory.
+
+### Training - what the results mean
+
+All training ran on a 2-core CPU, each model on a defined subset, with the
+same leakage-free split as the EDA and augmentation tied to Task 1 findings
+(blur, night, low resolution, side-lane perspective).
+
+* **OCR - converged.** The first attempt (plain CNN, real data only) was stuck
+  for 20 epochs predicting "MH0..." for every plate. An ImageNet ResNet-18
+  stem plus synthetic Indian plates fixed it by epoch 3. Train and val loss
+  are equal (0.26 vs 0.25), so more real data, not more epochs, is the lever.
+  16% of plates are off by one character - the share that multi-frame voting
+  is designed to recover.
+
+  ![OCR examples: correct reads and typical errors](docs/assets/task2/ocr_examples.png)
+
+* **Plate detector - v2 adopted after an out-of-distribution test.** v1
+  scored 0.986 on its own validation data but found only 31% of plates on
+  unseen highway video. v2 adds two public-domain datasets, with highway
+  frames cut into vehicle crops exactly as the cascade cuts them: highway
+  recall 63%, own validation unchanged (0.978). Plates under 24 px remain
+  the weak point.
+* **Vehicle detector - not converged.** mAP50 was still rising when the CPU
+  budget ended; rare toll-critical classes (truck 0.36, bus 0.46) lag, as the
+  Task 1 class imbalance predicts. This is the model that most needs a GPU.
+* **An experiment that was rejected.** Synthetic two-wheeler, auto and
+  hand-painted plates helped two-line plates slightly (68.3% -> 72.1%) but
+  significantly hurt single-line plates (72.5% -> 67.7%, p = 0.016), so the
+  baseline OCR stays. Real labelled two-wheeler plates are the missing piece.
+
+| Model | Converged? | Main limit now | What a GPU run would change |
 |---|---|---|---|
-| Vehicle detection | YOLO11n, 8 Indian classes, 2.6 M params | mAP50 0.495 (still rising after 10 CPU epochs; needs the GPU run) | INT8, GPU, ~3 ms |
-| Plate detection | YOLO11n, 1 class, on vehicle crops | v2: mAP50 0.978 own val, 0.987 unseen close-ups; 63% recall on unseen highway video (v1: 31%) | INT8, GPU, ~2 ms per crop |
-| OCR | **Fold-CTC**: ResNet-18 stem, 2 feature rows unfolded into one CTC sequence, conv-only, 0.88 M params | **71.5% exact, 5.9% CER**; 1-line 72.5% / 2-line 68.3% (converged) | FP16 on DLA |
+| OCR | yes | real two-wheeler / auto plates | little without more data |
+| Plate detector v2 | yes | small (<24 px) plates | full data, larger input size |
+| Vehicle detector | **no** | training time; rare heavy classes | the biggest gain: full UVH-26, class-balanced |
 
-Why it is built this way:
-
-* **Cascade instead of one detector.** EDA projection: MLFF plates are about 12-20 px tall at 1080p. Only a full-resolution vehicle crop keeps them readable.
-* **No 1-line/2-line router.** Box shape proved unreliable for telling layouts apart. The Fold-CTC OCR reads stacked plates top row then bottom row, which is the label order, so one model handles both layouts.
-* **Conv + BN + ReLU only in the OCR.** That makes it DLA-eligible and INT8-friendly with deterministic latency. The detectors' SiLU layers fall back to the GPU on DLA, so the detectors stay on the GPU.
-* **Synthetic Indian plates + ImageNet stem.** These broke a 20-epoch CTC plateau on the small real set.
+**Not done yet, stated plainly:** Orin latency is estimated from published
+benchmarks, not measured on a device; tracking and multi-frame voting are
+designed but not implemented.
 
 ```bash
 make setup-train && bash scripts/train_all.sh       # all three trainings + ONNX export (CPU ~2.5 h)
+make data-extras && python -m anpr.train.train_detector --config configs/plate_det_yolo11n_v2.yaml
 python -m anpr.train.train_ocr --config configs/ocr_fold_ctc.yaml device=cuda batch_size=256 epochs=150
 python -m anpr.train.train_detector --config configs/vehicle_det_yolo11n.yaml device=0 epochs=100 imgsz=960
 ```
 
-Trained weights are in [`checkpoints/`](checkpoints). They were trained on
-non-commercial data and are for evaluation only. Training logs and curves
-are in [`docs/assets/task2`](docs/assets/task2).
-
-![OCR training curves](docs/assets/task2/ocr_curves.png)
+Trained weights are in [`checkpoints/`](checkpoints) (default plate
+detector: `plate_yolo11n_512_v2_best.pt`). They were trained on
+non-commercial data and are for evaluation only. Logs, curves and
+evaluation tables are in [`docs/assets/task2`](docs/assets/task2).
 
 ## Repository layout
 

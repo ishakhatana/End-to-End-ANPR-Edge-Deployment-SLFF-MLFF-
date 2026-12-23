@@ -2,7 +2,15 @@
 
 This document explains **which data was chosen and why**, how it is parsed into
 one schema, what the EDA measures, and what the findings imply for the model
-and edge design in Task 2. Numbers marked _(see report)_ come from the
+and edge design in Task 2.
+
+> **How to read this.** The table below gives the 9 findings on one page,
+> each with an example image; "Findings explained" walks through them one by
+> one. Sections 1-4 cover the data requirements, the sources considered, the
+> parsing pipeline and what the EDA measures. Section 5 has the full results
+> (one-line vs two-line, label noise, leakage, resolution, vehicles, image
+> quality, every anomaly rule). Section 8 links plates to vehicle types and
+> tests the plate detector on unseen data. Numbers marked _(see report)_ come from the
 generated EDA report (`reports/eda/index.html`, snapshot in
 [`docs/assets/eda`](assets/eda)); every number is reproducible with
 `docker compose run --rm eda`.
@@ -96,7 +104,8 @@ see them) - the whole car is 167 px wide and its plate is a smudge about
 that plate ~4 px tall - unreadable. So the pipeline detects vehicles on the
 small frame, then cuts each vehicle out of the **original** frame before
 looking for the plate. It also tells camera planners how much zoom each lane
-needs (aim for >= ~25 px plate height).
+needs: at least 20 px of plate height. The Task 3 stress tests show the OCR,
+and two-line plates especially, collapsing below that.
 
 <a id="finding-4"></a>
 ### Finding 4 - duplicates leak between train and validation
@@ -177,8 +186,9 @@ resizes plates by their own size, not by the size of the photo.
 
 ### Findings 8 and 9
 
-These were added after review; the full explanation is in
-[section 8](#8-added-after-review-vehicle-coverage-and-an-out-of-distribution-test).
+These two need a longer explanation (how plates were linked to vehicles,
+and how the plate detector was tested on unseen data); it is in
+[section 8](#8-vehicle-coverage-and-an-out-of-distribution-test).
 
 ### Image credits
 
@@ -220,8 +230,8 @@ Translated into concrete selection criteria:
 | **UVH-26** (IISc AIM, 26.6k imgs) | yes | - | - | **14 Indian classes, CCTV** | public HF, CC BY 4.0 | **selected - vehicles** |
 | **Witvix Indian Truck Plates** (470 imgs, 589 plates) | yes | **yes** | **69%** | trucks/buses/vans | public Kaggle, CC BY-NC 4.0 | **selected - plates + OCR** |
 | **DataCluster Indian Number Plates** (sample) | yes | **yes** | yes | 2W/3W/car/truck/tractor | public HF, CC BY-NC-ND 4.0 | **selected - plates + OCR** |
-| **kedarsai "Indian License Plates with Labels"** (2,021 imgs) | yes | boxes only | some | many 2W, close-ups | public Kaggle, CC0 | **added after review - plate detector only** (section 8) |
-| **deepakat002 highway frames** (160 frames, 3 videos) | yes | boxes only | - | multi-lane highway, 1080p | public Kaggle, CC0 | **added after review - plate detector only; the only MLFF-like plate boxes found** (section 8) |
+| **kedarsai "Indian License Plates with Labels"** (2,021 imgs) | yes | boxes only | some | many 2W, close-ups | public Kaggle, CC0 | **selected - plate detector only** (section 8) |
+| **deepakat002 highway frames** (160 frames, 3 videos) | yes | boxes only | - | multi-lane highway, 1080p | public Kaggle, CC0 | **selected - plate detector only; the only MLFF-like plate boxes found** (section 8) |
 
 No single open dataset satisfies C1-C7, so the pipeline is supervised by a
 **combination**, each source covering the stage it is strongest at:
@@ -246,7 +256,7 @@ No single open dataset satisfies C1-C7, so the pipeline is supervised by a
   listings, OLX ads and dash-cam video across 40 state codes: most of the
   plate text, but mostly cars and few two-line plates. Video frames are
   grouped so a video never straddles train and val (section 5.4).
-* **Two CC0 detector-only sets (added after review, section 8)** - close-ups
+* **Two CC0 detector-only sets (section 8)** - close-ups
   with many two-wheelers, and 1080p highway frames - test and train the
   plate detector outside its original sources.
 
@@ -557,7 +567,7 @@ make setup && make data && make eda
 Knobs: `UVH_TRAIN_IMAGES`, `UVH_VAL_IMAGES` (subset sizes), `HF_TOKEN`
 (optional). The EDA itself runs in ~1 min on a laptop CPU once data is cached.
 
-## 8. Added after review: vehicle coverage and an out-of-distribution test
+## 8. Vehicle coverage and an out-of-distribution test
 
 Two questions were left open by sections 1-7: *which vehicles do the plates
 come from?* and *does the plate detector work outside its own data?*
@@ -623,6 +633,9 @@ dropped. The highway set is split by video (`vid-3` held out, 50 frames,
 
 (mAP50 unless stated. Full table: [`docs/assets/task2/plate_eval`](assets/task2/plate_eval), made by
 `python -m anpr.eval.plate_eval`.)
+With the extra whole-frame plate pass that Task 3 later made the pipeline
+default, v2's highway recall is 0.64 / 0.83 (Task 3, section 3.2); the
+README quotes that figure.
 
 ![highway plates, v1 vs v2](assets/eda/examples/f8_highway_plates.png)
 

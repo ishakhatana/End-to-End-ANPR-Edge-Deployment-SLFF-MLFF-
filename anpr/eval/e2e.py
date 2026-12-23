@@ -184,8 +184,8 @@ def summarise(df: pd.DataFrame, false_reads: pd.DataFrame) -> dict:
             "false_reads": len(false_reads),
             "false_reads_valid_format": int(false_reads.valid.sum()) if len(false_reads) else 0,
             "plates_without_vehicle": int(df.via_fallback.sum()),
-            # Toll events are only raised for format-valid reads: precision after that gate.
-            "precision_valid_reads": round(
+            # Box level: share of format-valid reads lying on a labelled plate (not text correctness).
+            "box_precision_valid_reads": round(
                 int((df.detected & df.valid).sum())
                 / max(
                     int((df.detected & df.valid).sum())
@@ -198,6 +198,35 @@ def summarise(df: pd.DataFrame, false_reads: pd.DataFrame) -> dict:
         "end_to_end": e2e.as_dict(),
         "ocr_on_detected": on_detected.as_dict(),
     }
+
+
+CONF_THRESHOLDS = (0.0, 0.8, 0.9, 0.95, 0.98)
+
+
+def billing_table(df: pd.DataFrame, n_false_valid: int) -> pd.DataFrame:
+    """Text precision and coverage of format-valid reads at several OCR-confidence thresholds.
+
+    This is the operating curve of a toll system that bills a read automatically
+    only when it passes the plate-format check and the OCR is confident enough,
+    and sends everything else to manual review. Format-valid reads that land on
+    no labelled plate are counted as wrong at every threshold (their confidence
+    is not compared), so the precision is a lower bound.
+    """
+    txt = df[df.has_text & df.detected & df.valid]
+    rows = []
+    for t in CONF_THRESHOLDS:
+        billed = txt[txt.ocr_conf >= t]
+        right = int(billed.exact.sum())
+        rows.append(
+            {
+                "min_ocr_conf": t,
+                "billed_reads": len(billed),
+                "correct": right,
+                "text_precision": round(right / max(len(billed) + n_false_valid, 1), 3),
+                "plates_billed_correctly": round(right / max(int(df.has_text.sum()), 1), 3),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def slice_table(df: pd.DataFrame, by: str) -> pd.DataFrame:
@@ -262,6 +291,15 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarise(df, false_reads)
     summary["cpu_seconds_per_image"] = round(secs, 3)
     summary["mode"] = "whole_frame" if args.whole_frame else "vehicle_gated"
+    n_false_valid = int(false_reads.valid.sum()) if len(false_reads) else 0
+    billing = billing_table(df, n_false_valid)
+    billing.to_csv(args.out / "billing.csv", index=False)
+    summary["billing"] = billing.to_dict(orient="records")
+    invalid = df[df.has_text & df.detected & ~df.valid]
+    summary["format_check"] = {
+        "reads_failing_format": len(invalid),
+        "of_which_exact": int(invalid.exact.sum()),
+    }
     summary["nms_containment"] = args.nms_containment
     summary["checkpoints"] = {"vehicle": str(args.vehicle), "plate": str(args.plate), "ocr": str(args.ocr)}
     for by in ("layout", "source", "light", "height_bin"):

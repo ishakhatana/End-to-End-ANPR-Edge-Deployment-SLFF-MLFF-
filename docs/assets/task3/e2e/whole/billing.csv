@@ -1,0 +1,6 @@
+min_ocr_conf,billed_reads,correct,text_precision,plates_billed_correctly
+0.0,424,318,0.738,0.69
+0.8,415,318,0.754,0.69
+0.9,383,313,0.803,0.679
+0.95,290,262,0.882,0.568
+0.98,166,154,0.89,0.334

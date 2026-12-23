@@ -15,7 +15,7 @@
   "false_reads": 109,
   "false_reads_valid_format": 7,
   "plates_without_vehicle": 202,
-  "precision_valid_reads": 0.9838
+  "box_precision_valid_reads": 0.9838
  },
  "end_to_end": {
   "n": 461.0,
@@ -35,8 +35,50 @@
   "ed_2": 0.0772626931567329,
   "ed_3+": 0.0684326710816777
  },
- "cpu_seconds_per_image": 0.194,
+ "cpu_seconds_per_image": 0.245,
  "mode": "whole_frame",
+ "billing": [
+  {
+   "min_ocr_conf": 0.0,
+   "billed_reads": 424,
+   "correct": 318,
+   "text_precision": 0.738,
+   "plates_billed_correctly": 0.69
+  },
+  {
+   "min_ocr_conf": 0.8,
+   "billed_reads": 415,
+   "correct": 318,
+   "text_precision": 0.754,
+   "plates_billed_correctly": 0.69
+  },
+  {
+   "min_ocr_conf": 0.9,
+   "billed_reads": 383,
+   "correct": 313,
+   "text_precision": 0.803,
+   "plates_billed_correctly": 0.679
+  },
+  {
+   "min_ocr_conf": 0.95,
+   "billed_reads": 290,
+   "correct": 262,
+   "text_precision": 0.882,
+   "plates_billed_correctly": 0.568
+  },
+  {
+   "min_ocr_conf": 0.98,
+   "billed_reads": 166,
+   "correct": 154,
+   "text_precision": 0.89,
+   "plates_billed_correctly": 0.334
+  }
+ ],
+ "format_check": {
+  "reads_failing_format": 29,
+  "of_which_exact": 0
+ },
+ "nms_containment": null,
  "checkpoints": {
   "vehicle": "checkpoints/vehicle_yolo11n_640_best.pt",
   "plate": "checkpoints/plate_yolo11n_512_v2_best.pt",

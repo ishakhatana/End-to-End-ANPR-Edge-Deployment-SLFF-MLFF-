@@ -22,10 +22,11 @@ grammar repair), run on the **461 labelled plates of the validation split**
 | Off by 1 / 2 / 3+ characters | 15.0% / 7.6% / 8.5% |
 | 1-line vs 2-line plates, exact | **68.3% vs 71.2%** - two-line plates are *not* worse |
 | Plates found by the detector (IoU >= 0.5) | **98.1%** |
-| Precision of reads that pass the plate-format check | **98.4%** (99.5% with containment NMS) |
-| Same OCR on hand-labelled boxes (upper bound for this OCR) | 71.5% |
+| Reads that pass the plate-format check and sit on a real plate | **98.4%** - the check removes 94% of spurious detections |
+| Reads that pass the plate-format check and are fully right | **73.8%**; **88%** if only reads with OCR confidence >= 0.95 are billed automatically (57% of plates), the rest going to review |
+| Same OCR on hand-labelled boxes (for comparison) | 71.5% - detection costs 2.5 points |
 
-**Five findings that matter:**
+**Six findings that matter:**
 
 1. **The vehicle gate loses a quarter of the plates on near-field images.**
    As designed for MLFF, the plate detector only looked inside detected
@@ -38,11 +39,12 @@ grammar repair), run on the **461 labelled plates of the validation split**
 2. **The OCR, not detection, is now the bottleneck.** Detector boxes lose
    only 2.5 points against perfect hand-labelled boxes (69.0% vs 71.5%).
    Of the 143 failures, 102 are wrong even on the hand-labelled crop.
-3. **The largest failure clusters are digit-for-digit and letter-for-letter
-   swaps** (5<->6, 8<->9, N<->H). The plate grammar cannot catch them, because
-   the wrong read is still a valid plate. The classic look-alike pairs
-   (0/O, 8/B) are only 16% of character substitutions; grammar repair already
-   handles most of them.
+3. **Most errors are ones the plate grammar cannot catch.** The two largest
+   failure clusters are reads with several mixed errors on worn, painted or
+   blurred plates (41%) and one or two digit-for-digit or letter-for-letter
+   swaps such as 5<->6, 8<->9, N<->H (36%). Such a wrong read is often
+   still a valid plate. The classic look-alike pairs (0/O, 8/B), which
+   grammar repair handles, are only 16% of character substitutions.
 4. **Two-line plates are read in the right order.** Not one read swapped
    the two lines. Of the 5 line-level failures, one is a detector box that
    covered only the top line; in the other four one line was unreadable
@@ -51,6 +53,11 @@ grammar repair), run on the **461 labelled plates of the validation split**
    tall** (two-line plates collapse below that). At 100 km/h it needs an
    exposure of **<= 0.5 ms**: at 1 ms, exact match halves. These are camera
    requirements, not model settings.
+6. **Single-frame reads are not yet billing-grade.** The plate-format check
+   is an excellent filter for spurious detections, but a quarter of the reads
+   that pass it still have a wrong character. Billing automatically only
+   above an OCR confidence of 0.95 gives 88% precision for 57% of plates;
+   multi-frame voting is the main lever (section 3.4).
 
 ---
 
@@ -84,7 +91,8 @@ Two pipeline modes are compared throughout:
 | OCR | **Off-by-1 / off-by-2 / 3+** | share of plates at edit distance 1, 2, 3+ | off-by-1 is what multi-frame voting can still rescue; 3+ usually means a wrong crop or a layout failure |
 | OCR | **1-line vs 2-line** | every metric split by layout | the central design risk of Task 2: one model for both layouts |
 | End to end | **Funnel** | labelled -> vehicle found -> plate detected -> read exactly | shows at which stage each plate is lost |
-| End to end | **Precision of format-valid reads** | of all reads that pass the Indian plate format check, the share that match a labelled plate exactly | toll events are only raised for format-valid reads, so this is the "wrong bill" rate |
+| End to end | **Box precision of format-valid reads** | of the reads that pass the Indian plate-format check, the share that sit on a labelled plate (IoU >= 0.5), right text or not | measures how well the format check filters spurious detections (truck lettering, partial boxes) |
+| End to end | **Text precision of format-valid reads**, by OCR confidence | of the format-valid reads billed at a given OCR-confidence threshold, the share whose whole text is right | the "wrong bill" rate, and how a confidence threshold trades automatic billing against manual review |
 
 All OCR metrics are reported after grammar repair (raw numbers are in the
 tables). Slices by source, day/night and plate height are in
@@ -168,21 +176,48 @@ switched off per camera if the GPU budget is tight.
   right and the reference breaks the plate format (cluster `label_noise`,
   section 5). Corrected, end-to-end exact match is 70.7%.
 
-### 3.4 False reads, and the plate-format gate
+### 3.4 False reads, the plate-format check, and what would be billed
 
-The detector produced 109 plate boxes that match no labelled plate. Most are
-real but unlabelled plates (second plates on trucks, cars in the background),
-painted text on truck bodies, or one line of a two-line plate boxed on its
-own. **Only 7 of the 109 read as a valid Indian plate**, so the
-format check that gates toll events removes 94% of them. The precision of
-format-valid reads is **98.4%**.
+A toll system bills only reads that pass the Indian plate-format check. Two
+different questions follow, and they have very different answers.
+
+**Does the format check keep out spurious detections? Yes.** The detector
+produced 109 plate boxes that match no labelled plate: mostly real but
+unlabelled plates (second plates on trucks, cars in the background), painted
+lettering on truck bodies, and single lines of two-line plates boxed on their
+own. Only 7 of the 109 read as a valid plate, so the check removes 94% of
+them: **98.4%** of format-valid reads sit on a real plate.
+
+**Is the text of a format-valid read right? Only 73.8% of the time.** Of
+431 format-valid reads, 318 are exactly right. Many errors are digit-for-digit
+swaps (section 5.2) that still form a valid plate, so the format check cannot
+catch them. The check does catch the clearly broken reads: the 29 reads that
+fail it are all wrong (0 exact), and they are rightly withheld.
+
+**The operating point.** The OCR's confidence separates right from wrong
+reads well enough to set a billing threshold
+([`billing.csv`](assets/task3/e2e/whole/billing.csv)):
+
+| Bill automatically if OCR confidence >= | Reads billed | Of which right | Text precision | Plates billed correctly (of 461) |
+|---|---|---|---|---|
+| 0 (any format-valid read) | 424 | 318 | 73.8% | 69.0% |
+| 0.90 | 383 | 313 | 80.3% | 67.9% |
+| **0.95** | **290** | **262** | **88.2%** | **56.8%** |
+| 0.98 | 166 | 154 | 89.0% | 33.4% |
+
+(The 7 format-valid false reads are counted as wrong at every threshold, so
+precision is a lower bound.) A single-frame read is therefore not yet
+billing-grade on its own: at a 0.95 threshold, 57% of plates are billed
+automatically with 88% precision, and the rest go to manual review. Reading
+each vehicle over several frames and voting (section 7, fix 2) is the main
+lever for both numbers.
 
 **Containment NMS.** Ordinary NMS keeps a box that covers only one line of
 a two-line plate, because its IoU with the full box is low. Suppressing boxes
 that lie >= 70% inside a stronger box removes 23 false reads and cuts
-format-valid false reads from 7 to 2 (precision 99.5%). It loses 2 correct
-reads where the partial box had won. For billing, fewer wrong bills usually
-outweigh two extra manual reviews. It is an option (`nms_containment=0.7`),
+format-valid false reads from 7 to 2 (box precision 99.5%). It loses 2
+correct reads where the partial box had won. For billing, fewer spurious
+reads usually outweigh two extra manual reviews. It is an option (`nms_containment=0.7`),
 off by default until multi-frame voting is in place.
 
 ## 4. Qualitative: ground truth vs prediction
@@ -302,7 +337,7 @@ condition at a time, at increasing strength, then scores the same OCR.
 
 | Condition | Still fine | Breaks | Implication |
 |---|---|---|---|
-| **Resolution** | >= 24 px tall: 65% (vs 71% clean) | 16 px: 44%; 12 px (a typical MLFF car plate): 28%. Two-line plates: 22% at 16 px, 3% at 12 px | **Plates must be >= 20 px tall** at the sensor. On a 1080p MLFF camera that means more pixels per lane (a narrower field of view, or 4K) |
+| **Resolution** | >= 20 px tall: 61-65% (vs 71% clean); two-line 53-58% | 16 px: 44%; 12 px (a typical MLFF car plate): 28%. Two-line plates: 22% at 16 px, 3% at 12 px | **Plates must be >= 20 px tall** at the sensor. On a 1080p MLFF camera that means more pixels per lane (a narrower field of view, or 4K) |
 | **Motion blur** (100 km/h) | 3% of plate width (0.5 ms exposure): 68% | 6% (1.1 ms): 34%; 11% (2 ms): 0% | **Exposure <= 0.5 ms**, i.e. a global-shutter camera with IR flash; the OCR's blur augmentation is also too weak |
 | **View angle** (yaw) | up to 30 degrees: 58-70% | 45 degrees: 16% | side-lane cameras must keep plates within ~30 degrees |
 | **Occlusion** (from the left) | up to 10% of width hidden: 70% | 20%: 27%; 30%: 3% | the state code is on the left, so an occluded left edge breaks the read; multi-frame voting across a track is the defence |
@@ -329,6 +364,11 @@ plate height.
 (off-by-1 alone is 15% of plates) and needs no new data. 3 and 4 are cheap
 code and training changes. 5 and 6 need data, and 8 needs the camera to
 be specified with the numbers above.
+
+**Until multi-frame voting exists**, the safe operating point is to bill
+automatically only format-valid reads with OCR confidence >= 0.95 (88%
+precision, 57% of plates; section 3.4) and to send every other read, and
+every vehicle without a valid plate, to manual review.
 
 ## 8. Limits of this evaluation
 

@@ -1,352 +1,317 @@
 # ANPR for Indian Highway Tolling (SLFF & MLFF)
 
-End-to-end Automatic Number Plate Recognition - **vehicle detection -> plate
-localisation -> OCR for 1-line and 2-line Indian plates** - with an analysis
-of deployment on **NVIDIA Orin NX (16 GB)** for Single-Lane and Multi-Lane
-Free Flow tolling.
+End-to-end **Automatic Number Plate Recognition** for Indian toll plazas:
+**vehicle detection -> plate detection -> OCR for 1-line and 2-line plates**,
+with a deployment plan for **NVIDIA Orin NX (16 GB)** in single-lane (SLFF)
+and multi-lane free-flow (MLFF) tolling. Everything is built from public
+data and runs with one Docker command.
 
-| Task | Status | Docs |
-|---|---|---|
-| 1. Dataset sourcing & data analysis (EDA, Docker) | **done** | [`docs/task1_data_analysis.md`](docs/task1_data_analysis.md) |
-| 2. Model selection, training & edge optimisation (Orin NX) | **done** (CPU-scoped training) | [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md) |
-| 3. Evaluation, error clustering, qualitative analysis | **done** | [`docs/task3_evaluation.md`](docs/task3_evaluation.md) |
-| 4. Code quality (modules, PEP 8, typing, pytest, CI) | **done** | [`docs/task4_code_quality.md`](docs/task4_code_quality.md) |
+> **Scope, stated up front.** Training ran on a 2-core CPU (no GPU was
+> available), so each model was trained on a defined subset and the vehicle
+> detector had not finished converging. Orin NX latency is an estimate from
+> published benchmarks, not a measurement on a device. Both points are
+> repeated wherever they affect a number.
+
+## Results at a glance
+
+On the **461 labelled validation plates** (441 images that no model saw in
+training), running the full pipeline exactly as it would be deployed:
+
+| Question | Answer |
+|---|---|
+| How many plates are read exactly right, end to end? | **69.0%** (character error rate 7.7%; 15% are off by just one character) |
+| Are two-line plates harder? | **No** - 71.2% exact vs 68.3% for single-line, and no read ever swapped the two lines |
+| How many plates does the detector find? | **98.1%** |
+| Could reads be billed automatically? | **Partly.** 73.8% of reads that pass the plate-format check are fully right; billing only confident reads (OCR confidence >= 0.95) gives **88%** precision for 57% of plates, with the rest sent to manual review |
+| What limits MLFF gantries? | Plate size and exposure: the OCR needs plates **>= 20 px** tall and **<= 0.5 ms** exposure at 100 km/h (stress tests) |
+| Will it run on an Orin NX? | Estimated **5-7 ms of GPU per frame**, so about **5-8 cameras at 25 fps** per module |
+
+![where plates are lost in the pipeline](docs/assets/task3/funnel.png)
 
 ## For reviewers: where each rubric item is answered
 
-| Pillar (weight) | What the panel looks for | Where to find it |
+| Pillar (weight) | Rubric item | Where it is answered |
 |---|---|---|
-| **1. Data analysis & problem framing (35%)** | depth of EDA | [Task 1 doc](docs/task1_data_analysis.md): 9 findings with evidence and an example image each; the dashboard `reports/eda/index.html` |
-| | 1-line vs 2-line plates | Task 1 Finding 1 + section 5.2 (aspect-ratio calibration, 96-plate manual audit, [`data_audits/`](data_audits)) |
-| | anomaly / noise discovery | Task 1 sections 5.3-5.9: 13 anomaly rules with a reference image each, label noise + grammar repair, leakage, missing files |
-| | visualisation clarity | [`docs/assets/eda`](docs/assets/eda): 16 charts, galleries, per-finding examples |
-| | self-contained Docker | `docker compose run --rm eda` ([Dockerfile](docker/Dockerfile)), tested in CI |
-| **2. Model architecture & edge readiness (35%)** | detection + OCR architecture | [Task 2 doc](docs/task2_model_and_edge.md) sections 2-4: why a cascade, why YOLO11n, why Fold-CTC, each against alternatives |
-| | NVIDIA Orin NX reasoning | Task 2 section 7: latency and stream budget, memory, INT8 / FP16 plan, DLA placement, `trtexec` commands |
-| | clean training / data loader | Task 2 sections 5-6, [`anpr/train/`](anpr/train), YAML [`configs/`](configs), checkpoints + logs in [`checkpoints/`](checkpoints) and [`docs/assets/task2`](docs/assets/task2) |
-| | handling of 2-line plates | Task 2 section 4 (Fold-CTC reads both layouts with one model - figure of what it emits); Task 3: 2-line 71.2% vs 1-line 68.3% |
-| **3. Metrics, error analysis & documentation (30%)** | CER, edit distance, mAP | [Task 3 doc](docs/task3_evaluation.md) sections 2-3: every metric defined and justified, per stage and end to end |
-| | GT vs prediction visuals | Task 3 section 4: wins and failures, three per cluster |
-| | failure clustering + next steps | Task 3 sections 5-7: measured cluster rules, MLFF stress tests, a prioritised fix table |
-| | PEP 8 / test hygiene | [Task 4 doc](docs/task4_code_quality.md): ruff + black clean, mypy 0 errors, pylint 10/10, 132 tests at 84% coverage, CI |
+| **1. Data analysis & problem framing (35%)** | depth of EDA | [Task 1](docs/task1_data_analysis.md): 9 findings, each with its evidence, an example image and the design consequence; full results in its section 5 |
+| | 1-line vs 2-line plates | Task 1, Finding 1 and section 5.2: aspect-ratio calibration on labelled plates + a 96-plate manual audit ([`data_audits/`](data_audits)) |
+| | anomaly / noise discovery | Task 1, sections 5.3-5.9: 13 anomaly rules with a reference image each; label noise and grammar repair; train/val leakage |
+| | visualisation clarity | [`docs/assets/eda`](docs/assets/eda) (16 charts, per-finding examples) and the HTML dashboard `reports/eda/index.html` |
+| | self-contained Docker | `docker compose run --rm eda` ([Dockerfile](docker/Dockerfile)); built and tested in CI |
+| **2. Model architecture & edge readiness (35%)** | detection + OCR architecture | [Task 2](docs/task2_model_and_edge.md), sections 2-4: why a cascade, why YOLO11n, why Fold-CTC, each compared with alternatives |
+| | NVIDIA Orin NX reasoning | Task 2, section 7: latency and camera budget, memory, INT8 / FP16 plan, DLA placement, `trtexec` commands |
+| | clean training / data loader | Task 2, sections 5-6; code in [`anpr/train/`](anpr/train); YAML [`configs/`](configs); weights in [`checkpoints/`](checkpoints); logs and curves in [`docs/assets/task2`](docs/assets/task2) |
+| | handling of 2-line plates | Task 2, section 4 (one OCR reads both layouts, with a figure of what it emits); Task 3 measures it end to end |
+| **3. Metrics, error analysis & documentation (30%)** | CER, edit distance, mAP | [Task 3](docs/task3_evaluation.md), sections 2-3: each metric defined and justified, per stage and end to end |
+| | GT vs prediction visuals | Task 3, section 4: wins, and three failures per cluster |
+| | failure clustering + next steps | Task 3, sections 5-7: rule-based clusters, MLFF stress tests, a prioritised fix table |
+| | PEP 8 / test hygiene | [Task 4](docs/task4_code_quality.md): ruff + black clean, mypy 0 errors, pylint 10/10, 133 tests at 84% coverage, CI |
 
 ## Quick start (zero local setup)
 
+Needs Docker only. No account or token: all data comes from public Kaggle and
+Hugging Face repositories.
+
 ```bash
-git clone https://github.com/ishakhatana/End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-.git && cd End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-
-docker compose run --rm eda          # Task 1: downloads open data, runs the EDA (~3-4 min first time)
-open reports/eda/index.html          #   self-contained dashboard: figures, galleries, tables
-docker compose run --rm evaluate     # Tasks 2-3: full evaluation with the committed checkpoints (~10 min, CPU)
+git clone https://github.com/ishakhatana/End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-.git
+cd End-to-End-ANPR-Edge-Deployment-SLFF-MLFF-
+
+docker compose run --rm eda          # Task 1: download the data and run the EDA (~3-4 min the first time)
+open reports/eda/index.html          #   the EDA dashboard: figures, galleries, tables
+
+docker compose run --rm evaluate     # Tasks 2-3: full evaluation with the trained weights (~10 min on CPU)
+                                     #   reproduces the headline numbers above exactly (318 / 461 plates)
+
 mkdir -p input && cp your_photos*.jpg input/
-docker compose run --rm infer        # run the ANPR pipeline on ./input -> reports/infer (annotated images + JSON)
-docker compose run --rm tests        # unit tests in the slim data image (no torch)
-docker compose run --rm tests-models # full test suite in the model image
+docker compose run --rm infer        # run the pipeline on your own images -> reports/infer (annotated images + JSON)
+
+docker compose run --rm tests        # unit tests (slim image, no PyTorch)
+docker compose run --rm tests-models # full test suite, including the models
 ```
 
-Two images: a slim **data image** (no PyTorch) for the EDA, and a **model image**
-(CPU PyTorch, Ultralytics, the committed checkpoints) for evaluation and
-inference. The `evaluate` run reproduces the Task 3 headline numbers exactly
-(318 / 461 plates read exactly).
+There are two images: a slim **data image** (no PyTorch) for the EDA, and a
+**model image** (CPU PyTorch, Ultralytics, the trained weights) for
+evaluation and inference.
 
-Without Docker (Python >= 3.10):
+Without Docker (Python >= 3.10): `make setup setup-train` (dependencies),
+`make data eda` (Task 1), `make evaluate` (Task 3), `make check` (every
+quality gate).
 
-```bash
-make setup && make setup-train   # dev + training dependencies (CPU torch)
-make data && make eda            # download + EDA
-make evaluate                    # Task 3 end to end
-make check                       # lint, types, pylint, tests with coverage
-```
-
-No account or token is required: all data comes from public Kaggle and
-Hugging Face repositories (`HF_TOKEN` is used if set, for higher rate limits).
-
-## Data (Task 1)
-
-No single open dataset covers Indian vehicles + plates + transcriptions + 2-line
-plates + an MLFF-like viewpoint, so each stage is supervised by the source that
-is strongest for it (full selection rationale and rejected candidates in the
-Task 1 doc):
-
-| Source | Stage | Size used | Why | Licence |
-|---|---|---|---|---|
-| [UVH-26](https://huggingface.co/datasets/iisc-aim/UVH-26) (IISc AIM) | vehicle detection | 600 train + 300 val of 26.6k | Bengaluru CCTV, 14 Indian classes, dense traffic - closest open MLFF proxy | CC BY 4.0 |
-| [Witvix Indian Truck Plates](https://www.kaggle.com/datasets/witvixsystem/indian-truck-license-plates-sample) | plates + OCR | 470 imgs / 589 plates | 69% two-line, 43% night, **explicit layout labels** | CC BY-NC 4.0 |
-| [Indian vehicle licence plates](https://www.kaggle.com/datasets/saisirishan/indian-vehicle-dataset) (Sai Sirisha N. et al.) | plates + OCR | 1,697 imgs | 40 state codes, mostly cars, web + video frames | CC BY-NC-ND 4.0 |
-| [DataCluster Indian Number Plates](https://huggingface.co/datasets/Dataclusterlabspvtltd/indian-number-plates-dataset) (sample) | plates + OCR | 47 imgs | 2W / 3W / tractors, 1080p+ | CC BY-NC-ND 4.0 |
-| [Indian License Plates with Labels](https://www.kaggle.com/datasets/kedarsai/indian-license-plates-with-labels) (kedarsai) | plate detection only | 2,021 imgs | close-ups, many two-wheelers; added after an out-of-distribution test | CC0 1.0 |
-| [Indian vehicle number plate YOLO annotation](https://www.kaggle.com/datasets/deepakat002/indian-vehicle-number-plate-yolo-annotation) (deepakat002) | plate detection only | 160 frames | 1080p multi-lane highway video - the only open MLFF-like plate boxes found | CC0 1.0 |
-
-The datasets are **downloaded, never committed** (licences forbid redistribution); the docs show only a few small, credited example excerpts.
-
-### Key EDA findings
-
-1. **Box shape cannot route plates to a 1-line or 2-line reader.** Aspect ratio separates layouts perfectly on frontal truck photos (threshold 2.40, inside a 0.05-wide gap). On the unlabelled sources a manual audit found the rule's "two-line" calls right only **15/46** times. -> The OCR is designed to be layout-agnostic.
-2. **Label noise is confusable-character noise.** 3.1% of transcriptions violate the Indian plate grammar. **68%** of those become valid after 1-2 grammar-guided swaps (`0->O`, `8->B`, `D->0`, ...). -> The same repair logic becomes the OCR post-processor, and noisy labels go to review.
-3. **MLFF is resolution-bound.** Projecting a physical plate onto UVH-26 vehicle boxes gives a median car plate height of about **12 px** at 1080p. -> Plates are read from full-resolution crops, and camera optics need to be sized per lane.
-4. **Leakage hides in plain sight.** There are 69 near-duplicate image pairs and 219 plate numbers that appear in several images. A naive split leaks 20 duplicate pairs into val. -> Splits are grouped by video, by duplicate cluster and by plate number, which gives 0 leaked pairs.
-5. **Night is a separate domain** (night plate crops are about 45% less sharp). **Heavy vehicles are rare** (truck 3.8%, bus 3.4%). -> Every metric is reported per day/night and per class; class-balanced sampling is the first change for the full GPU run.
-6. **Two-wheeler plates are 1% of the plate data** (cars 52%, trucks/buses 40%), and the OCR reads only 1 of 6 of them exactly. Synthetic two-wheeler/auto/painted plates did not fix it (Task 2, 4.1.1); real labelled two-wheeler plates are the top data gap.
-7. **The plate detector did not transfer to highway video** (31% recall on an unseen CC0 highway set, vs 0.99 mAP50 on its own val). Adding two CC0 detector-only sources raised it to 63% (Task 1, section 8).
-
-![aspect ratio by layout](docs/assets/eda/06_aspect_ratio.png)
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
   CAM["camera frame<br/>1080p"] --> VD["Vehicle detector<br/>YOLO11n @640<br/>8 Indian classes"]
   VD -->|"each vehicle, cut from the<br/>full-resolution frame"| PD["Plate detector<br/>YOLO11n @512"]
-  CAM -->|"whole-frame pass<br/>(near-field cameras)"| PD
-  PD -->|"NMS across crops"| OCR["Fold-CTC OCR<br/>48x144, 0.9 M params<br/>1-line and 2-line"]
-  OCR --> GR["Indian plate grammar<br/>repair + format gate"]
-  GR --> EV["toll event:<br/>vehicle + class + plate text<br/>(or a no-read to review)"]
+  CAM -->|"one whole-frame pass"| PD
+  PD -->|"duplicates removed (NMS)"| OCR["Fold-CTC OCR<br/>48x144, 0.9 M params<br/>reads 1-line and 2-line"]
+  OCR --> GR["Indian plate grammar:<br/>repair + format check"]
+  GR --> EV["toll event: vehicle, class, plate<br/>(or a no-read for review)"]
 ```
 
-| Stage | Code | Orin NX placement |
+Three decisions carry the design. Each one answers a Task 1 finding:
+
+1. **A cascade, not one big detector.** A typical car plate is only about
+   **12 px** tall in a 1080p multi-lane frame. Shrinking the frame to 640 px
+   for a single detector would make it ~4 px, too small to find. Instead,
+   vehicles are found on the small frame and each one is cut out of the
+   *full-resolution* frame; resized to 512 px, the same plate is ~33 px.
+   One extra plate search over the whole frame catches plates on vehicles
+   the vehicle detector missed (decisive on near-field SLFF images).
+2. **One OCR for both layouts.** Box shape cannot tell a 1-line from a
+   2-line plate (a manual audit found the shape rule right only 15 of 46
+   times). Standard readers squeeze a plate into one row of features, so the
+   two lines of a stacked plate end up on top of each other. **Fold-CTC**
+   keeps two rows and reads the top row, then the bottom row, as one
+   sequence. It learns the layout by itself:
+
+   ![What Fold-CTC emits for a two-line and a single-line plate](docs/assets/task2/fold_ctc_explained.png)
+
+3. **Small and edge-friendly.** YOLO11n detectors (2.6 M parameters) run in
+   INT8 on the Orin's GPU; the OCR (0.9 M parameters, convolutions only, no
+   LSTM or attention) runs in FP16 on the Orin's separate deep-learning
+   accelerator (DLA), leaving the GPU to the detectors.
+
+## Task 1 - Data
+
+No single open dataset covers Indian vehicles, plate boxes, plate text,
+2-line plates and a multi-lane camera view, so each stage is trained on the
+source that is strongest for it:
+
+| Source | Used for | Size used | Why it was chosen | Licence |
+|---|---|---|---|---|
+| [UVH-26](https://huggingface.co/datasets/iisc-aim/UVH-26) (IISc AIM) | vehicle detection | 600 train + 300 val of 26.6k frames | Bengaluru CCTV, 14 Indian vehicle classes, dense traffic: the closest open stand-in for an MLFF gantry | CC BY 4.0 |
+| [Witvix Indian Truck Plates](https://www.kaggle.com/datasets/witvixsystem/indian-truck-license-plates-sample) | plates + OCR | 470 images, 589 plates | 69% two-line, 43% night, layout labelled per plate | CC BY-NC 4.0 |
+| [Indian vehicle licence plates](https://www.kaggle.com/datasets/saisirishan/indian-vehicle-dataset) (Sai Sirisha N. et al.) | plates + OCR | 1,697 images | 40 state codes; web photos and video frames; mostly cars | CC BY-NC-ND 4.0 |
+| [DataCluster Indian Number Plates](https://huggingface.co/datasets/Dataclusterlabspvtltd/indian-number-plates-dataset) (sample) | plates + OCR | 47 images | two-wheelers, autos, tractors at 1080p+ | CC BY-NC-ND 4.0 |
+| [Indian License Plates with Labels](https://www.kaggle.com/datasets/kedarsai/indian-license-plates-with-labels) (kedarsai) | plate detection only | 2,021 images | close-ups with many two-wheelers | CC0 1.0 |
+| [Indian vehicle number plate YOLO annotation](https://www.kaggle.com/datasets/deepakat002/indian-vehicle-number-plate-yolo-annotation) (deepakat002) | plate detection only | 160 frames | 1080p multi-lane highway video: the only open MLFF-like plate boxes found | CC0 1.0 |
+
+The datasets are **downloaded, never committed** (their licences forbid
+redistribution). The docs show only a few small, credited excerpts.
+
+**The 9 findings** (numbered as in the [Task 1 doc](docs/task1_data_analysis.md)):
+
+| # | Finding | Consequence for the design |
 |---|---|---|
-| Vehicle detection | [`anpr/models/pipeline.py`](anpr/models/pipeline.py) | INT8, GPU |
-| Plate detection on vehicle crops (+ one whole-frame pass) | same | INT8, GPU |
-| OCR (row-unfolded CTC) | [`anpr/models/ocr.py`](anpr/models/ocr.py) | FP16, DLA |
-| Grammar repair + format gate | [`anpr/data/plate_text.py`](anpr/data/plate_text.py) | CPU, microseconds |
+| 1 | Box shape cannot tell 1-line from 2-line plates outside clean frontal photos (shape rule right 15 of 46 times) | one OCR for both layouts; no routing by box shape |
+| 2 | 3.1% of plate labels break the Indian plate format; 68% of those are look-alike slips (0/O, 8/B, D/0) | the format check and repair become OCR post-processing; suspicious labels go to review |
+| 3 | In multi-lane views a car plate is ~12 px tall at 1080p | never read plates from a downscaled frame: cascade with full-resolution crops |
+| 4 | 69 near-duplicate image pairs and 219 repeated plate numbers; a random split leaks 20 pairs into validation | splits grouped by video, duplicate cluster and plate number: 0 leaks |
+| 5 | Night plate crops are ~45% less sharp than day | blur / low-light augmentation; every result reported for day and night |
+| 6 | Toll-critical vehicles are rare: trucks 3.8%, buses 3.4% of boxes | results per class; class-balanced sampling is the first change for a GPU run |
+| 7 | The sources differ: median plate 37, 90 or ~290 px tall | results reported per source, never one pooled number |
+| 8 | Two-wheeler plates are 1% of the plate data, autos ~0% | tested synthetic two-wheeler / auto / painted plates (rejected, Task 2); real ones are the top data gap |
+| 9 | The plate detector scored 0.99 on its own data but found only 31% of plates in unseen highway video | two CC0 datasets added for the plate detector: 63% |
 
-## Benchmarks
+![aspect ratio by layout](docs/assets/eda/06_aspect_ratio.png)
 
-**Accuracy** (validation split, never seen in training):
+## Task 2 - Models and edge deployment
 
-| Stage | Metric | Result |
-|---|---|---|
-| Vehicle detection (300 UVH-26 frames) | mAP50 / mAP50-95 / P / R | 0.495 / 0.365 / 0.630 / 0.477 (not converged, CPU budget) |
-| Plate detection (300 images) | mAP50 / mAP50-95 / P / R | 0.978 / 0.766 / 0.930 / 0.936 |
-| Plate detection, unseen highway video (84 plates) | recall @IoU 0.5 / 0.3 | 0.64 / 0.83 |
-| OCR on hand-labelled crops (460 plates) | exact / CER / off-by-1 | 71.5% / 5.9% / 16.1% |
-| **End to end** (461 plates) | exact / CER / off-by-1 / off-by-2 | **69.0%** / 7.7% / 15.0% / 7.6% |
-| End to end, 1-line vs 2-line | exact | 68.3% vs 71.2% |
-| End to end, billable reads | precision of format-valid reads | 98.4% |
+Full write-up: [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md).
 
-**Cost** (CPU numbers measured here; Orin NX numbers are estimates from
-published TensorRT benchmarks, to be confirmed with `trtexec` - see the Task 2 doc):
+| Model | Result on held-out data | Converged? | Main limit now | What a GPU run would change |
+|---|---|---|---|---|
+| Vehicle detector (YOLO11n, 8 classes) | mAP50 0.495 (car 0.84, two-wheeler 0.79, truck 0.36) | **no** - still improving when the CPU budget ran out | training time; rare heavy classes | the biggest gain: full UVH-26, class-balanced sampling |
+| Plate detector v2 (YOLO11n) | mAP50 0.978 on its validation set; 63% recall on unseen highway video (v1: 31%) | yes | plates under 24 px | full data, larger input size |
+| OCR (Fold-CTC) | 71.5% exact on hand-labelled plate crops; 1-line 72.5%, 2-line 68.3% | yes | real two-wheeler / auto plates | little without more data |
 
-| Model | Params | GFLOPs | ONNX Runtime, 2-core CPU | Orin NX (est.) |
+What the training showed:
+
+* **OCR.** The first attempt (a plain CNN on real data) predicted "MH0..."
+  for every plate for 20 epochs, a known trap of CTC training on small data.
+  Pretrained ImageNet filters plus synthetic Indian plates got it out by
+  epoch 3. Training and validation loss end up equal (0.26 vs 0.25), so more
+  real data, not more epochs, is the lever.
+* **Plate detector.** v1 looked excellent on its own validation data (0.986)
+  but failed on unseen highway video. v2 adds two public-domain datasets,
+  with the highway frames cut into vehicle crops exactly the way the
+  pipeline cuts them, and doubles highway recall while keeping the original
+  score (0.978).
+* **A rejected experiment.** Synthetic two-wheeler, auto and hand-painted
+  plates helped two-line plates slightly (68.3% -> 72.1%) but significantly
+  hurt single-line plates (72.5% -> 67.7%, paired test p = 0.016), so the
+  original OCR was kept.
+
+**Edge plan (Orin NX).** Detectors in INT8 on the GPU, the OCR in FP16 on
+the DLA; INT8 engines ship only if accuracy drops < 1 point. Estimated cost:
+
+| Model | Params | GFLOPs | Measured, 2-core CPU (ONNX Runtime) | Orin NX (estimate) |
 |---|---|---|---|---|
 | Vehicle YOLO11n @640 | 2.6 M | 6.6 | 60 ms | ~3 ms INT8 |
 | Plate YOLO11n @512, per crop | 2.6 M | 4.2 | 51 ms | ~2 ms INT8 |
-| Fold-CTC OCR @48x144 | 0.88 M | 0.41 | 3 ms (batch 1) | < 1 ms FP16, DLA |
-| **Pipeline per frame** | | | 0.19 s (PyTorch) | **~5-7 ms GPU -> ~5-8 cameras at 25 fps** |
+| Fold-CTC OCR @48x144 | 0.88 M | 0.41 | 3 ms | < 1 ms FP16 on DLA |
+| **Per frame** | | | 0.19 s (whole pipeline, PyTorch) | **5-7 ms GPU -> 5-8 cameras at 25 fps** |
+
+The limits are video decoding and the vehicle stage, not the 16 GB of
+memory. The Task 2 doc gives the `trtexec` commands to confirm the estimates
+on a device.
+
+## Task 3 - Evaluation and failure analysis
+
+Full write-up: [`docs/task3_evaluation.md`](docs/task3_evaluation.md).
+
+| Metric (461 validation plates, full pipeline) | Result |
+|---|---|
+| Exact plate match | **69.0%** |
+| Character error rate (CER) | 7.7% |
+| Off by 1 / 2 / 3+ characters | 15.0% / 7.6% / 8.5% |
+| 1-line vs 2-line exact | 68.3% vs 71.2% |
+| Plates detected (IoU >= 0.5) | 98.1% |
+| Format-valid reads: on a real plate / text fully right | 98.4% / 73.8% (88% at OCR confidence >= 0.95) |
+| Same OCR on hand-labelled boxes (for comparison) | 71.5% - detection costs only 2.5 points |
+
+What the evaluation found:
+
+* **A design flaw, found and fixed.** Originally the plate detector looked
+  only inside detected vehicles. On close-up images the vehicle detector
+  missed a quarter of the vehicles, and their plates were never searched:
+  49% exact. One whole-frame plate pass raised it to **69%**, and it does not
+  hurt highway video (recall 62% -> 64%). It is now the default.
+* **The OCR is the bottleneck, not detection.** 102 of the 143 failures are
+  wrong even when the OCR gets a perfect, hand-labelled crop.
+* **Single-frame reads are not yet billing-grade.** The plate-format check
+  removes 94% of spurious detections, but a quarter of format-valid reads
+  still have a wrong character (often a digit swap that is itself a valid
+  plate). The OCR's confidence helps: billing only reads >= 0.95 gives 88%
+  precision for 57% of plates; multi-frame voting is the main lever.
+* **Failure clusters**, each assigned by measured rules: multi-character
+  errors on worn, painted or blurred plates (41%); one or two
+  digit-for-digit or letter-for-letter swaps that the format check cannot
+  catch (36%); wrong reference labels (6%); missed hand-painted plates (6%);
+  look-alikes such as Q/O (4%); two-line line errors (3.5%). **Blur doubles
+  the failure rate** (48% vs 27%); night and small plates do not raise it in
+  this data.
+* **MLFF limits, measured by simulation:** below 20 px plate height, two-line
+  plates collapse; at 100 km/h an exposure of 1 ms already halves accuracy.
+  These are camera requirements, not model settings.
+
+![failures by cluster](docs/assets/task3/failures.png)
+
+**Top fixes, in priority order:** read each vehicle over several frames and
+vote (15% of plates are off by one character); stronger motion-blur
+augmentation; a wider OCR input so the narrow "1" is not lost; plate boxes
+that always cover the whole plate; real painted and two-wheeler plates.
+
+## Task 4 - Code quality
+
+Full write-up: [`docs/task4_code_quality.md`](docs/task4_code_quality.md).
+
+| Quality gate | Result | Command |
+|---|---|---|
+| Formatting and lint: black + ruff (11 rule families, incl. docstrings and type annotations) | 0 findings | `make lint` |
+| Static types: mypy on `anpr/`, `scripts/`, `tests/` | 0 errors | `make typecheck` |
+| pylint on `anpr/` and `scripts/` | **10.00 / 10** | `make pylint` |
+| pytest: 133 tests, offline, ~40 s on CPU | **84% coverage** (CI fails under 80%) | `make cov` |
+| Architecture: lower layers may not import higher ones; data/EDA code runs without PyTorch | enforced by tests | `pytest tests/test_architecture.py` |
+
+GitHub Actions runs every gate plus both Docker images on each push, and
+pre-commit runs ruff, black and mypy on each commit. The code was written
+with an AI assistant; every change was run on real data, inspected, tested,
+linted and type-checked, and the Task 4 doc logs the 16 defects this
+process caught.
 
 ## SLFF vs MLFF: one pipeline, two settings
 
 | | SLFF (single lane, near field) | MLFF (multi-lane gantry, up to 100 km/h) |
 |---|---|---|
-| Plate size in the frame | 30-300 px | ~12 px for a car at 1080p (Task 1, Finding 3) |
-| Pipeline setting | **whole-frame plate pass on** - recovers plates on vehicles the detector misses: 49% -> 69% exact | **vehicle crops essential** - whole-frame detection alone finds 23-38% of highway plates, with crops 64% |
-| What limits accuracy | blur, worn / painted plates, same-class digit swaps | resolution (OCR needs >= 20 px), exposure (<= 0.5 ms at 100 km/h), occlusion by tailgating trucks |
-| Evidence | Task 3 sections 3-5 | Task 1 section 8, Task 3 section 6 (stress tests) |
+| Plate size in the frame | 30-300 px | ~12 px for a car at 1080p |
+| Pipeline setting | whole-frame plate pass **on**: 49% -> 69% exact | vehicle crops **essential**: whole-frame detection alone finds 23-38% of highway plates, with crops 64% |
+| What limits accuracy | blur, worn or painted plates, digit swaps | resolution (>= 20 px needed), exposure (<= 0.5 ms at 100 km/h), occlusion by tailgating trucks |
+| Evidence | Task 3, sections 3-5 | Task 1, section 8; Task 3, section 6 |
 
 **Missed reads and plate evasion.** The pipeline returns every *vehicle*
-with the plates found on it, so a vehicle without a format-valid plate is an
-explicit **no-read event**, not a silent drop: the hook for manual review or a
-FASTag cross-check against "ghost" vehicles with hidden or missing plates.
-The format gate keeps wrong bills rare (98.4% precision of billable reads).
-Tracking with multi-frame voting is the next step (designed, not built; 15% of
-plates are off by one character).
+with the plates found on it, so a vehicle without a valid plate read is an
+explicit **no-read event**, not a silent drop. That is the hook for manual
+review or a FASTag cross-check against vehicles with hidden or missing
+plates.
 
-## Models (Task 2)
+## Limitations and next steps
 
-Full write-up: [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md).
-This section is the short version.
+| Limitation | Effect | Next step |
+|---|---|---|
+| CPU-only training on subsets | vehicle detector not converged; trucks and buses weakest | GPU run on full UVH-26 with class-balanced sampling |
+| Orin NX figures are estimates | camera budget unverified | build the TensorRT engines; measure with `trtexec` and `tegrastats` |
+| No tracking or multi-frame voting yet | one read per vehicle; 15% of plates are off by one character | ByteTrack on vehicle boxes, majority vote per track |
+| Two-wheeler and auto plates ~1% of the OCR data | their accuracy is unknown (1 of 6 two-wheeler plates read exactly) | transcribe the two-wheeler close-ups already in the CC0 data |
+| No open gantry data with plate text | MLFF OCR accuracy measured only by simulation | a small labelled gantry set |
 
-**The problem in one sentence.** Read Indian plates, 1-line and 2-line, on
-vehicles that fill only a small part of a 1080p gantry frame, for many
-cameras on one Orin NX.
+## Glossary
 
-```
-1080p frame -> [vehicle YOLO11n @640] -> full-res vehicle crop -> [plate YOLO11n @512]
-            -> plate crop -> [Fold-CTC OCR 48x144, reads 1-line AND 2-line] -> Indian grammar repair -> plate text
-```
-
-| Stage | Model | Why this one | Result on held-out data | Status |
-|---|---|---|---|---|
-| Vehicle detection | YOLO11n, 8 Indian classes, 2.6 M params | smallest modern detector; the frame is only used to *find* vehicles, so 640 px is enough | mAP50 **0.495** (car 0.84, 2W 0.79, truck 0.36); finds the vehicle for 98.5% of plates on unseen highway video | **not converged** (CPU budget); needs the GPU run |
-| Plate detection | YOLO11n, 1 class, on vehicle crops | runs on the crop at native resolution, where a 12 px plate becomes ~33 px | v2: own val mAP50 **0.978**, unseen close-ups 0.987, unseen highway recall **63%** (v1: 31%) | converged |
-| OCR | **Fold-CTC** (our design), conv-only, 0.88 M params | one model reads both layouts; every layer runs on the Orin's DLA and quantises cleanly | **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3% | converged |
-
-### Why it is built this way - three decisions
-
-1. **A cascade, not one big detector.** A typical car plate is ~12 px tall
-   in a 1080p frame (Task 1). Shrinking the frame to 640 px for one detector
-   makes it ~4 px - too small to find; even 1280 px gives ~8 px at 4x the
-   compute. Cutting each vehicle from the *full-resolution* frame and
-   resizing the crop to 512 px turns that plate into ~33 px.
-2. **One OCR for both layouts, no router.** Task 1 showed box shape cannot
-   tell 1-line from 2-line plates (15 of 46 right). Standard readers (LPRNet,
-   CRNN) squeeze the plate into one row, so stacked lines overlap. Fold-CTC
-   keeps **two feature rows** and reads the top row, then the bottom row, as
-   one 72-step CTC sequence. A two-line plate comes out line 1 then line 2;
-   a single-line plate uses one row. The model learns this alone - nobody
-   tells it the layout:
-
-   ![Fold-CTC on a real two-line and single-line plate](docs/assets/task2/fold_ctc_explained.png)
-
-3. **Small and conv-only, for the edge.** YOLO11n detectors in INT8 on the
-   GPU; the OCR (convolution, batch-norm, ReLU, pooling only - no LSTM or
-   attention) in FP16 on the DLA. Estimate: ~5 ms of GPU per frame, roughly
-   **6-8 cameras at 25 fps per Orin NX**; the limits are video decoding and
-   the vehicle stage, not the 16 GB of memory.
-
-### Training - what the results mean
-
-All training ran on a 2-core CPU, each model on a defined subset, with the
-same leakage-free split as the EDA and augmentation tied to Task 1 findings
-(blur, night, low resolution, side-lane perspective).
-
-* **OCR - converged.** The first attempt (plain CNN, real data only) was stuck
-  for 20 epochs predicting "MH0..." for every plate. An ImageNet ResNet-18
-  stem plus synthetic Indian plates fixed it by epoch 3. Train and val loss
-  are equal (0.26 vs 0.25), so more real data, not more epochs, is the lever.
-  16% of plates are off by one character - the share that multi-frame voting
-  is designed to recover.
-
-  ![OCR examples: correct reads and typical errors](docs/assets/task2/ocr_examples.png)
-
-* **Plate detector - v2 adopted after an out-of-distribution test.** v1
-  scored 0.986 on its own validation data but found only 31% of plates on
-  unseen highway video. v2 adds two public-domain datasets, with highway
-  frames cut into vehicle crops exactly as the cascade cuts them: highway
-  recall 63%, own validation unchanged (0.978). Plates under 24 px remain
-  the weak point.
-* **Vehicle detector - not converged.** mAP50 was still rising when the CPU
-  budget ended; rare toll-critical classes (truck 0.36, bus 0.46) lag, as the
-  Task 1 class imbalance predicts. This is the model that most needs a GPU.
-* **An experiment that was rejected.** Synthetic two-wheeler, auto and
-  hand-painted plates helped two-line plates slightly (68.3% -> 72.1%) but
-  significantly hurt single-line plates (72.5% -> 67.7%, p = 0.016), so the
-  baseline OCR stays. Real labelled two-wheeler plates are the missing piece.
-
-| Model | Converged? | Main limit now | What a GPU run would change |
-|---|---|---|---|
-| OCR | yes | real two-wheeler / auto plates | little without more data |
-| Plate detector v2 | yes | small (<24 px) plates | full data, larger input size |
-| Vehicle detector | **no** | training time; rare heavy classes | the biggest gain: full UVH-26, class-balanced |
-
-**Not done yet, stated plainly:** Orin latency is estimated from published
-benchmarks, not measured on a device; tracking and multi-frame voting are
-designed but not implemented.
-
-```bash
-make setup-train && bash scripts/train_all.sh       # all three trainings + ONNX export (CPU ~2.5 h)
-make data-extras && python -m anpr.train.train_detector --config configs/plate_det_yolo11n_v2.yaml
-python -m anpr.train.train_ocr --config configs/ocr_fold_ctc.yaml device=cuda batch_size=256 epochs=150
-python -m anpr.train.train_detector --config configs/vehicle_det_yolo11n.yaml device=0 epochs=100 imgsz=960
-```
-
-Trained weights are in [`checkpoints/`](checkpoints) (default plate
-detector: `plate_yolo11n_512_v2_best.pt`). They were trained on
-non-commercial data and are for evaluation only. Logs, curves and
-evaluation tables are in [`docs/assets/task2`](docs/assets/task2).
-
-## Evaluation (Task 3)
-
-Full write-up: [`docs/task3_evaluation.md`](docs/task3_evaluation.md).
-
-The deployed pipeline (vehicle -> plate -> OCR -> grammar repair) was run on
-the **461 labelled validation plates** (441 images, grouped split, never seen
-in training). A missed plate counts as a wrong read.
-
-| | Result |
+| Term | Meaning |
 |---|---|
-| Plates read **exactly**, end to end | **69.0%**, CER 7.7%; off by 1 / 2 / 3+: 15.0 / 7.6 / 8.5% |
-| 1-line vs 2-line | **68.3% vs 71.2%** - no line was ever read in the wrong order |
-| Plates found by the detector | 98.1% |
-| Precision of format-valid reads (what a toll system would bill) | **98.4%** (99.5% with containment NMS) |
-| Same OCR on hand-labelled boxes | 71.5% - detection costs only 2.5 points |
-
-![where plates are lost](docs/assets/task3/funnel.png)
-
-What the evaluation found and changed:
-
-* **A design fix, measured.** The MLFF design looked for plates only inside
-  detected vehicles. On close-up images the vehicle detector misses a quarter
-  of the vehicles, and their plates were lost (49% exact). One extra
-  whole-frame plate pass recovers them (**69%**) and does not hurt highway
-  video (recall 62% -> 64%). It is now the pipeline default.
-* **Failure clusters** (143 failures, each assigned by measured rules): digit-for-digit /
-  letter-for-letter swaps the grammar cannot catch (36%), multi-character
-  errors on worn, painted or blurred plates (41%), wrong reference labels (6%),
-  missed hand-painted plates (6%), two-line line errors (3.5%),
-  look-alikes such as Q/O (4%). **Blur doubles the failure rate**
-  (48% vs 27%); night and small plates do not raise it in this data.
-* **MLFF limits, by simulation:** the OCR needs plates **>= 20 px** tall
-  (two-line plates collapse below that) and an exposure of **<= 0.5 ms** at
-  100 km/h - camera requirements, not model settings.
-* **Top fixes:** multi-frame voting per vehicle track (15% of plates are off
-  by one character), stronger motion-blur augmentation, a wider OCR input for
-  the narrow "1", boxes that always cover the whole plate, and real
-  painted / two-wheeler plates.
-
-![failures by cluster](docs/assets/task3/failures.png)
-
-```bash
-python -m anpr.eval.e2e --out reports/e2e/whole      # end-to-end, ~3 min on CPU
-python -m anpr.eval.failures && python -m anpr.eval.stress && python scripts/make_task3_figures.py
-```
+| **SLFF / MLFF** | Single-Lane / Multi-Lane Free Flow tolling: a camera per lane at a plaza vs a gantry over several open lanes at highway speed |
+| **1-line / 2-line plate** | the plate text on one row, or stacked on two rows (common on two-wheelers, autos and trucks) |
+| **IoU** | intersection over union: how much a predicted box overlaps the labelled one (0-1) |
+| **mAP50** | detection accuracy: average precision with a box counted as correct at IoU >= 0.5, averaged over classes |
+| **Exact match** | the whole plate string is right |
+| **CER** | character error rate: character edits needed to fix the read, divided by the plate length |
+| **CTC** | Connectionist Temporal Classification: a way to train a model to read a sequence without per-character positions |
+| **Fold-CTC** | our OCR: keeps two rows of features and reads them top row first, so one model reads 1-line and 2-line plates |
+| **Grammar repair / format check** | rules for the Indian plate format (state, RTO district, series, number; BH series): fix look-alike slips such as 0/O, and only bill reads that fit the format |
+| **INT8 / FP16** | 8-bit integer / 16-bit float inference: faster and smaller than 32-bit, at a small accuracy risk |
+| **DLA** | Deep Learning Accelerator: a separate low-power inference engine on the Orin, next to the GPU |
+| **NMS** | non-maximum suppression: keeps the best of several overlapping boxes |
 
 ## Repository layout
 
 ```
 anpr/
-  data/                 # Task 1: sourcing, parsing, schema, splitting
-    schema.py           #   BBox / PlateAnnotation / VehicleAnnotation / ImageRecord
-    parsers/            #   one parser per source (CSV, Pascal VOC, COCO, YOLO)
-    plate_text.py       #   normalisation, Indian grammar (standard + BH), confusable repair
-    layout.py           #   1-line / 2-line resolution with provenance
-    taxonomy.py         #   14 UVH-26 classes -> 8 toll-relevant classes
-    splits.py, dedup.py #   deterministic, stratified, leakage-group-aware splits
-    audit.py            #   manual layout audit (data_audits/layout_audit.csv)
-    download.py         #   reproducible download of all sources
-  eda/                  # tables, anomaly rules, stats, plots, galleries, HTML report
-  models/               # Task 2: Fold-CTC OCR, charset/CTC codec, cascade pipeline, ONNX export,
-                        #   infer.py (run the pipeline on images -> annotated images + JSON)
-  train/                # Task 2: YOLO export, OCR crop cache, augmentation, synthetic plates, trainers
-  eval/                 # Task 3: metrics (exact match, CER, edit script), end-to-end runner (e2e.py),
-                        #   failure clustering (failures.py), MLFF stress tests (stress.py), detector checks
-configs/                # YAML configs for every training run
-scripts/                # train_all.sh, run_evaluation.sh, result collection, figure scripts
-checkpoints/            # trained weights (small; evaluation use only)
-docker/                 # Dockerfile (slim data image), Dockerfile.models (CPU torch + checkpoints),
-                        #   entrypoint (eda | test | lint | evaluate | infer | train)
-.pre-commit-config.yaml # ruff, black, mypy + hygiene hooks on every commit
-data_audits/            # human audit labels (committed, small)
-docs/                   # technical reports + committed EDA charts
-tests/                  # pytest; synthetic fixtures in each source's native format
+  data/        Task 1: one schema; parsers (CSV, Pascal VOC, COCO, YOLO); plate grammar; splits; downloader
+  eda/         Task 1: tables, anomaly rules, statistics, plots, galleries, HTML report
+  models/      Task 2: Fold-CTC OCR, the deployed cascade, ONNX export, inference CLI
+  train/       Task 2: datasets, augmentation, synthetic plates, trainers
+  eval/        Task 3: metrics, end-to-end runner, failure clustering, MLFF stress tests
+configs/       one YAML per training run
+checkpoints/   trained weights (small; evaluation use only)
+data_audits/   human audit labels (layout audit, plate-vehicle checks)
+docker/        data image (no PyTorch), model image (CPU PyTorch + weights), one entrypoint
+docs/          the four task reports + their figures and result tables
+scripts/       training and evaluation drivers, figure scripts
+tests/         pytest, with synthetic fixtures in each dataset's real format
 ```
-
-## Engineering standards (Task 4)
-
-Full write-up: [`docs/task4_code_quality.md`](docs/task4_code_quality.md).
-
-| Gate | Result | Command |
-|---|---|---|
-| Formatting + lint: **black** + **ruff** (pycodestyle, pyflakes, isort, bugbear, pyupgrade, naming, docstrings, simplify, pylint rules, annotations) | 0 findings | `make lint` |
-| Static types: **mypy** on `anpr/`, `scripts/`, `tests/` | 0 errors | `make typecheck` |
-| **pylint** on `anpr/` and `scripts/` | **10.00 / 10** | `make pylint` |
-| **pytest**: 132 tests, offline, ~40 s on CPU | **84% coverage** (CI fails under 80%) | `make cov` |
-| Architecture: layers may not import upwards; `data/` + `eda/` import without torch | enforced by tests | `pytest tests/test_architecture.py` |
-| All of the above | | **`make check`** |
-
-* **Layers:** `data` -> `eda`; `data` -> `models` -> `train`; everything -> `eval`. One schema in the
-  middle, so the EDA, trainers and evaluation never see a source format.
-* **Tests** cover every parser (on synthetic files in each source's real format, with planted
-  anomalies), the plate grammar and repair, all metrics and failure-cluster rules, OCR and ONNX
-  inference shapes, the cascade, and smoke runs of both trainers and the evaluation CLIs.
-* **Automation:** GitHub Actions runs every gate plus a Docker build and test on each push;
-  pre-commit runs ruff, black and mypy on each commit.
-* **AI-assisted code accountability:** written with an AI assistant; every change was run on real
-  data, inspected, tested, linted and type-checked. The doc logs 15 defects this process caught,
-  from a dataset whose documentation disagreed with its files to a learning-rate override that YAML
-  silently parsed as text.
 
 ## Licence
 
-Code: MIT. Data and the trained checkpoints: see each source's licence above
+Code: MIT. Data and the trained weights: see each source's licence above
 (non-commercial). Ultralytics YOLO is AGPL-3.0. This project is for research
 and evaluation only.

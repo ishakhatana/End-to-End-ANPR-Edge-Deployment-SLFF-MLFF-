@@ -16,7 +16,7 @@
 | pylint | **pylint 10.00/10** on `anpr/` and `scripts/` | `make pylint` (CI fails under 9.5) |
 | Type hints | Every function in `anpr/` and `scripts/` is annotated (ruff `ANN`); **mypy** checks `anpr/`, `scripts/` and `tests/` | `make typecheck`: 0 errors in 67 files |
 | Clear docstrings | Every public module, class and function has one (ruff `D`: summary line in the imperative); module docstrings explain *why* (the design reason, the Task 1 finding behind a threshold) | `make lint` |
-| Unit tests for parsers, metrics, regex / post-processing, inference shapes | **132 tests** in 10 files, **84% line coverage**, ~40 s on a laptop CPU, no network or real data needed (synthetic fixtures in each source's native format) | `make cov` (CI fails under 80%) |
+| Unit tests for parsers, metrics, regex / post-processing, inference shapes | **133 tests** in 10 files, **84% line coverage**, ~40 s on a laptop CPU, no network or real data needed (synthetic fixtures in each source's native format) | `make cov` (CI fails under 80%) |
 | AI code accountability | Every change goes through the same loop: run on real data, look at the output, test, lint, type-check. Defects found that way are logged in section 5 | CI on every push; the log below |
 
 One command runs every gate locally, exactly as CI does: **`make check`**.
@@ -128,8 +128,8 @@ imports it from there.
 | `eda` | 881 | 91% |
 | `models` | 357 | 77% |
 | `train` | 722 | 87% |
-| `eval` | 600 | 70% |
-| **total** | **3,391** | **84%** |
+| `eval` | 615 | 69% |
+| **total** | **3,406** | **84%** |
 
 What is *not* unit-tested, on purpose: network downloads (the downloader's
 logic is tested with the network stubbed out) and the parts of the
@@ -190,6 +190,7 @@ without errors:
 | `assign_cluster` kept a `blur_threshold` argument it no longer used after a refactor | pylint (Task 4) | parameter removed |
 | `models/` (deployment) imported preprocessing from `train/` | the new architecture test (Task 4) | `to_tensor` moved to `models/ocr.py` |
 | Missing `None` handling: unreadable images in the EDA table builder and plate evaluation, a `None` worker info in the data loader, optional indices in the end-to-end matcher | mypy (Task 4) | explicit checks; typed `Batch` for collated OCR batches |
+| The Task 3 docs called a *box-level* precision (98.4% of format-valid reads sit on a real plate) the "wrong bill" rate; the share of format-valid reads with fully correct *text* is 73.8% | a reviewer-style read of the final documentation | metric renamed and split in two; a billing table by OCR-confidence threshold added (88% precision at 0.95) |
 
 ## 6. Reading guide for the walk-through
 
@@ -206,7 +207,7 @@ without errors:
 
 ## 7. Known gaps
 
-* **Coverage of `eval/` is 70%.** The checkpoint-dependent paths (cascade
+* **Coverage of `eval/` is 69%.** The checkpoint-dependent paths (cascade
   evaluation on highway video, the stress-test runner) are run as part of
   Task 3 rather than unit-tested.
 * **mypy treats OpenCV and Ultralytics as untyped.** Their stubs are

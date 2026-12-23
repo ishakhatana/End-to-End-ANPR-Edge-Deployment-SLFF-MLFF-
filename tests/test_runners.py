@@ -233,3 +233,19 @@ def test_detector_training_smoke(data_root: Path, tmp_path: Path) -> None:
     run = tmp_path / "runs" / "plate_yolo11n_512"
     assert (run / "weights" / "best.pt").is_file() and (run / "val_metrics.json").is_file()
     assert json.loads((tmp_path / "yolo" / "export_stats.json").read_text())["core"]["images"]["train"] <= 4
+
+
+def test_billing_table_counts_false_reads_as_wrong() -> None:
+    df = pd.DataFrame(
+        {
+            "has_text": [True, True, True, True],
+            "detected": [True, True, True, False],
+            "valid": [True, True, False, False],
+            "exact": [True, False, False, False],
+            "ocr_conf": [0.99, 0.80, 0.99, 0.0],
+        }
+    )
+    t = e2e.billing_table(df, n_false_valid=1).set_index("min_ocr_conf")
+    assert t.loc[0.0, "billed_reads"] == 2 and t.loc[0.0, "correct"] == 1
+    assert t.loc[0.0, "text_precision"] == pytest.approx(1 / 3, abs=1e-3)  # the false read counts
+    assert t.loc[0.95, "billed_reads"] == 1 and t.loc[0.95, "plates_billed_correctly"] == 0.25

@@ -16,14 +16,18 @@ cameras on one Orin NX.
 
 ```
 1080p frame --> [Vehicle detector]  --> full-resolution vehicle crop --> [Plate detector] --> plate crop --> [Fold-CTC OCR] --> grammar repair --> plate text
-                YOLO11n @ 640 px                                         YOLO11n @ 512 px                    0.9 M params, reads 1- and 2-line
+                YOLO11n @ 640 px          (+ one whole-frame pass)        YOLO11n @ 512 px                    0.9 M params, reads 1- and 2-line
 ```
+
+The whole-frame plate pass was added after the Task 3 evaluation showed
+that, on near-field (SLFF) images, plates were lost whenever the vehicle
+detector missed their vehicle (Task 3, section 3.2).
 
 | Stage | Model | Why this one, in one line | Result on held-out data | Status |
 |---|---|---|---|---|
 | Vehicle detection | YOLO11n, 8 Indian classes | smallest modern detector; the frame is only used to *find* vehicles, so 640 px is enough | mAP50 **0.495** (car 0.84, 2W 0.79, truck 0.36) | **not converged** - CPU budget ran out; needs a GPU run |
 | Plate detection | YOLO11n, 1 class, on vehicle crops | runs on the crop at native resolution, where a 12 px plate becomes ~33 px | own val mAP50 **0.978**; unseen highway video **63%** recall (v1: 31%) | converged; v2 is the default |
-| Plate reading | **Fold-CTC** (our design) | one model reads both layouts; conv-only, so it fits the Orin's DLA and INT8 | **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3% | converged |
+| Plate reading | **Fold-CTC** (our design) | one model reads both layouts; conv-only, so it fits the Orin's DLA and INT8 | on hand-labelled plate crops: **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3%. Full pipeline: 69.0% (Task 3) | converged |
 
 **Three decisions carry the design:**
 
@@ -33,8 +37,8 @@ cameras on one Orin NX.
    shape cannot tell 1-line from 2-line plates; Fold-CTC reads a stacked
    plate top line first, without being told it is stacked (section 4).
 3. **Everything conv-only and small** - the OCR can run on the DLA, the
-   detectors in INT8 on the GPU. The estimate is about 5 ms of GPU per frame,
-   roughly 6-8 cameras at 25 fps per Orin NX (section 7).
+   detectors in INT8 on the GPU. The estimate is 5-7 ms of GPU per frame,
+   roughly 5-8 cameras at 25 fps per Orin NX (section 7.2).
 
 **What is not done, stated up front:** all training ran on a 2-core CPU, so
 each model is trained on a scoped subset; the vehicle detector is still
@@ -386,6 +390,7 @@ flowchart LR
   VD --> TRK[Tracker]
   TRK -->|vehicle in trigger zone,<br/>no confident read yet| CROP[Full-res vehicle crop]
   CROP --> PD["Plate detector<br/>YOLO11n @512, INT8, GPU"]
+  DEC -->|whole-frame pass| PD
   PD --> OCR["Fold-CTC OCR 48x144<br/>FP16, DLA"]
   OCR --> PP["CTC decode -> grammar repair<br/>-> per-track vote"]
   PP --> OUT[Toll event: plate, class, confidence]
@@ -422,13 +427,19 @@ Per lane camera at 25 fps (40 ms per frame):
   read yet. Tracking turns "every vehicle, every frame" into "each vehicle
   3-5 times": ~1-2 ms per frame on average;
 * OCR: < 0.5 ms per frame on average (batched, 0.4 GFLOPs per plate);
-* optional whole-frame plate pass (the pipeline default since the Task 3
+* whole-frame plate pass (the pipeline default since the Task 3
   evaluation, where it recovered plates on vehicles the vehicle detector
-  missed): ~2 ms per frame, and can be switched off per camera;
-* **=> ~5 ms of GPU per frame** (~7 ms with the whole-frame pass, i.e. ~5
-  cameras), so one Orin NX GPU serves roughly **6-8 cameras at 25 fps**, or 12-16 at 12.5 fps (with tracking, enough below
-  ~60 km/h). The binding limits are the GPU time for the vehicle stage and
-  NVDEC (~18 x 1080p30) for decoding, not memory.
+  missed): ~2 ms per frame; it can be switched off per camera.
+
+| Configuration | GPU time per frame (est.) | Cameras per Orin NX at 25 fps |
+|---|---|---|
+| vehicle crops only (MLFF, whole-frame pass off) | ~5 ms | **6-8** (12-16 at 12.5 fps) |
+| vehicle crops + whole-frame pass (default) | ~7 ms | **~5** |
+
+The binding limits are the GPU time of the vehicle stage and NVDEC
+(~18 x 1080p30 streams) for decoding, not memory. The budget assumes a
+tracker, so that each vehicle's plate is read 3-5 times rather than in every
+frame; tracking is designed but not yet implemented (section 8).
 
 ### 7.3 Memory footprint
 

@@ -1,6 +1,6 @@
 # Task 4 - Code Quality & Engineering Standards
 
-> **How to read this.** Section 0 lists what Task 4 asks for, how I meet
+> **Structure.** Section 0 lists what Task 4 asks for, how I meet
 > each point, and the command you can run to check it. Section 1 shows how
 > the code is organised and the rules that keep it that way. Sections 2-4
 > cover the standards, the tests and the automation. Section 5 explains how
@@ -8,9 +8,9 @@
 > Section 6 tells you where to start reading the code for each design
 > decision.
 
-## 0. What Task 4 asks for, and how I meet it
+## 0. Requirements coverage
 
-| What Task 4 asks for | How I meet it | How you can check it |
+| Requirement | Implementation | Check |
 |---|---|---|
 | Clean, modular architecture: `data/`, `models/`, `train/`, `eval/`, `docker/` | One package, `anpr/`, with five layers (`data`, `eda`, `models`, `train`, `eval`) plus `docker/`, `configs/`, `scripts/`, `tests/`. The largest module is 451 lines; every training, evaluation and download step is a module with a CLI (`python -m anpr.<layer>.<module>`) | **architecture tests** (`tests/test_architecture.py`) fail the build if a layer imports upwards |
 | PEP 8, consistent formatting | **black** (line length 110) + **ruff** with 11 rule families: pycodestyle, pyflakes, isort, bugbear, pyupgrade, pep8-naming, pydocstyle, simplify, pylint rules, annotations | `make lint`: 0 findings |
@@ -24,7 +24,7 @@ One command runs every gate locally, exactly as CI does: **`make check`**.
 
 ## 1. Architecture
 
-### 1.1 The package
+### 1.1 Package structure
 
 ```
 anpr/
@@ -42,7 +42,7 @@ scripts/      thin figure/report scripts and train_all.sh; all logic lives in an
 tests/        pytest; synthetic native-format fixtures in conftest.py
 ```
 
-### 1.2 Layering, enforced by tests
+### 1.2 Layering rules
 
 ```mermaid
 flowchart LR
@@ -96,10 +96,10 @@ imports it from there.
 | **pylint** | same line length; torch / cv2 allowed as C extensions | **10.00 / 10** |
 | **pre-commit** | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml): whitespace / YAML / merge-conflict / file-size hooks + ruff, black, mypy | runs on every commit |
 
-**Rules switched off, and why.** Each exception is listed once in
+**Disabled rules.** Each exception is listed once in
 `pyproject.toml` with its reason; there are no blanket `noqa` comments.
 
-| Rule | Why it is off |
+| Rule | Rationale |
 |---|---|
 | too-many-arguments / positional args | domain signatures carry boxes, image sizes and thresholds (`yolo_line(cls, box, width, height)`); wrapping them in objects would hide, not remove, the parameters |
 | too-many-locals / statements / branches | a few orchestration functions (the EDA run, the trainers) read top to bottom as a recipe; splitting them would scatter one procedure over many files |
@@ -109,9 +109,9 @@ imports it from there.
 
 ## 3. Tests
 
-### 3.1 What is tested
+### 3.1 Test scope
 
-| Area (Task 4 wording) | Tests | What they pin down |
+| Area | Tests | Verified behaviour |
 |---|---|---|
 | **Data parsers** | `test_parsers_eda.py`, `test_extras_and_linking.py` | each of the 6 parsers on synthetic files in its real on-disk format: Witvix CSV, DataCluster VOC (both attribute styles), Sai Sirisha (text in the object name, video grouping), UVH-26 COCO (missing images, class mapping), both YOLO plate sets (unlabelled images skipped, split fixed by video); missing sources skipped |
 | **Regex / post-processing** | `test_plate_text.py` | normalisation, the standard + BH plate grammar, line separators, character-class patterns, look-alike groups, grammar repair (fixes look-alikes, leaves valid and unfixable strings alone) |
@@ -138,7 +138,7 @@ evaluation that need trained checkpoints and the real datasets. Those are
 exercised by running the evaluation itself, whose outputs are committed
 under `docs/assets/`.
 
-### 3.3 How the tests stay fast and offline
+### 3.3 Test fixtures
 
 [`tests/conftest.py`](../tests/conftest.py) writes a few small images in
 each source's **real on-disk layout**: CSV, Pascal VOC with both attribute
@@ -151,7 +151,7 @@ when the file is absent.
 
 ## 4. Automation
 
-| Where | What runs |
+| Stage | Checks |
 |---|---|
 | **GitHub Actions**, every push and pull request ([`ci.yml`](../.github/workflows/ci.yml)) | job 1: ruff + black -> mypy -> pylint -> pytest with coverage >= 80%. Job 2: builds the data image and runs the test suite inside it (no torch). Job 3: builds the model image, runs the full suite and an inference smoke test |
 | **pre-commit**, every commit | the same formatting, lint and type checks on changed files |
@@ -172,7 +172,7 @@ errors:
 4. **Lint, type-check and pylint** every change; CI repeats all of it.
 5. **Record what was wrong** when one of these steps catches something.
 
-**Defects this process caught** (what was wrong, how I caught it, what I changed):
+**Defects caught:**
 
 | Defect | Caught by | Fix |
 |---|---|---|
@@ -193,9 +193,9 @@ errors:
 | Missing `None` handling: unreadable images in the EDA table builder and plate evaluation, a `None` worker info in the data loader, optional indices in the end-to-end matcher | mypy (Task 4) | explicit checks; typed `Batch` for collated OCR batches |
 | The Task 3 docs called a *box-level* precision (98.4% of format-valid reads sit on a real plate) the "wrong bill" rate; the share of format-valid reads with fully correct *text* is 73.8% | re-reading the final documentation against the result files | metric renamed and split in two; a billing table by OCR-confidence threshold added (88% precision at 0.95) |
 
-## 6. Where to start reading the code
+## 6. Code entry points
 
-| To discuss | Start here | The trade-off in one line |
+| Topic | Entry point | Trade-off |
 |---|---|---|
 | How messy sources become one dataset | [`data/schema.py`](../anpr/data/schema.py), [`data/registry.py`](../anpr/data/registry.py) | one schema in the middle vs per-source code everywhere |
 | Leakage-free splits | [`data/splits.py`](../anpr/data/splits.py), [`data/dedup.py`](../anpr/data/dedup.py) | grouping by video + pixels + plate number costs a less even split, but scores are honest |

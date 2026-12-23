@@ -1,18 +1,18 @@
 # Task 2 - Model Selection, Training & Edge Optimisation (NVIDIA Orin NX 16 GB)
 
-> **How to read this.** Section 0 gives the whole answer on one page.
+> **Structure.** Section 0 summarises the whole task.
 > Sections 1-4 explain *why* I chose each model, starting from the
 > Task 1 data. Sections 5-6 show *how* each model was trained and what the
 > results mean, including what did not work. Section 7 is the edge
 > deployment plan. Every number links back to a file in this repository.
 
-## 0. The answer on one page
+## 0. Summary
 
-**The problem in one sentence.** Read Indian plates, 1-line and 2-line, on
+**Problem.** Read Indian plates, 1-line and 2-line, on
 vehicles that fill only a small part of a 1080p gantry frame, for many
 cameras on one Orin NX.
 
-**The pipeline.** Three small models in a cascade:
+**Pipeline.** Three small models in a cascade:
 
 ```
 1080p frame --> [Vehicle detector]  --> full-resolution vehicle crop --> [Plate detector] --> plate crop --> [Fold-CTC OCR] --> grammar repair --> plate text
@@ -23,13 +23,13 @@ I added the whole-frame plate pass after the Task 3 evaluation showed
 that, on near-field (SLFF) images, plates were lost whenever the vehicle
 detector missed their vehicle (Task 3, section 3.2).
 
-| Stage | Model | Why this one, in one line | Result on held-out data | Status |
+| Stage | Model | Rationale | Validation result | Status |
 |---|---|---|---|---|
 | Vehicle detection | YOLO11n, 8 Indian classes | smallest modern detector; the frame is only used to *find* vehicles, so 640 px is enough | mAP50 **0.495** (car 0.84, 2W 0.79, truck 0.36) | **not converged** - CPU budget ran out; needs a GPU run |
 | Plate detection | YOLO11n, 1 class, on vehicle crops | runs on the crop at native resolution, where a 12 px plate becomes ~33 px | own val mAP50 **0.978**; unseen highway video **63%** recall (v1: 31%) | converged; v2 is the default |
 | Plate reading | **Fold-CTC** (my design) | one model reads both layouts; conv-only, so it fits the Orin's DLA and INT8 | on hand-labelled plate crops: **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3%. Full pipeline: 69.0% (Task 3) | converged |
 
-**Three decisions carry the design:**
+**Key decisions:**
 
 1. **Cascade instead of one big detector** - the only option that keeps
    MLFF plates big enough to detect (section 2).
@@ -40,7 +40,7 @@ detector missed their vehicle (Task 3, section 3.2).
    detectors in INT8 on the GPU. The estimate is 5-7 ms of GPU per frame,
    roughly 5-8 cameras at 25 fps per Orin NX (section 7.2).
 
-**What I have not done yet:** all training ran on a 2-core CPU, so
+**Open items:** all training ran on a 2-core CPU, so
 each model is trained on a scoped subset; the vehicle detector is still
 improving; Orin latency figures are estimates from published benchmarks,
 not measurements on a device; tracking and multi-frame voting are designed
@@ -48,11 +48,11 @@ but not implemented.
 
 ---
 
-## 1. From the data to requirements
+## 1. Requirements from the data
 
 Every design choice traces back to a Task 1 finding:
 
-| Task 1 finding | What it forces |
+| Task 1 finding | Design impact |
 |---|---|
 | In MLFF views a car plate is ~**12 px** tall at 1080p (Finding 3) | No stage may downscale the region that contains the plate -> **cascade** (section 2) |
 | Box shape tells 1-line from 2-line plates only on clean frontal photos (15 of 46 right elsewhere, Finding 1) | **One OCR for both layouts**, no router (section 4) |
@@ -62,12 +62,12 @@ Every design choice traces back to a Task 1 finding:
 | Several cameras per Orin NX | Small detectors, INT8-friendly layers, hardware video decode |
 | The plate detector misses plates on unseen highway video (Finding 9) | More, MLFF-like plate data; train on crops cut the way deployment cuts them (section 6.2) |
 
-## 2. Decision 1 - a cascade, not one big detector
+## 2. Decision 1: Cascade architecture
 
 The deciding fact is pixels. A median car in a UVH-26 1080p frame is about
 167x132 px, and its plate is about **12 px** tall (Task 1, Finding 3).
 
-| Option | What happens to that 12 px plate | Verdict |
+| Option | Effect on a 12 px plate | Verdict |
 |---|---|---|
 | A. One detector for vehicles + plates on the whole frame at 640 px | 1920 -> 640 is a 3x downscale: the plate becomes **~4 px**, below what any detector can find (YOLO's finest grid cell is 8 px) | rejected |
 | A'. Same at 1280 px | plate ~8 px - still at the limit - and ~4x the compute of 640 px on *every* frame | rejected |
@@ -84,16 +84,16 @@ reads plates from the 640 px image.
 
 Implementation: [`anpr/models/pipeline.py`](../anpr/models/pipeline.py).
 
-## 3. Decision 2 - YOLO11n for both detectors
+## 3. Decision 2: YOLO11n detectors
 
-| Candidate | Why not / why |
+| Candidate | Assessment |
 |---|---|
 | YOLOv8n | close second; YOLO11n has similar latency with slightly better accuracy at the same size |
 | YOLOv8s / YOLO11s | ~3x the compute of the "n" model; the vehicle detector runs on every frame of every camera, so this multiplies directly into fewer cameras per Orin |
 | RT-DETR-R18 | strong and Apache-2.0, but transformer attention is heavier and less INT8-friendly on Orin; kept as the licence-safe swap (below) |
 | **YOLO11n** | 2.6 M parameters, 6.6 GFLOPs at 640 px; anchor-free; exports cleanly to ONNX/TensorRT; same model for both detectors means one toolchain |
 
-**Evidence for the edge budget.** Ultralytics' own TensorRT benchmarks on
+**Edge evidence.** Ultralytics' own TensorRT benchmarks on
 Orin NX put YOLOv8s at 640 px at 7.9 ms (FP16) / 5.5 ms (INT8). YOLO11n
 has about a third of the FLOPs, so the vehicle stage costs a few ms per
 frame (section 7.2).
@@ -102,9 +102,9 @@ frame (section 7.2).
 for a closed toll product. The pipeline code does not depend on YOLO; a
 product would swap in an Apache-2.0 detector such as RT-DETR-R18.
 
-## 4. Decision 3 - the OCR: Fold-CTC
+## 4. Decision 3: Fold-CTC OCR
 
-### 4.1 The problem the OCR has to solve
+### 4.1 The two-line problem
 
 Standard plate readers squeeze the image to **one row** of features and read
 it left to right. That works for single-line plates but not for stacked
@@ -151,9 +151,9 @@ bottom row. Bottom: a single-line plate. All characters come out on one row
 (here the bottom one) and the other row is blank. Grey cells are blanks.
 Rendered from the trained model by `scripts/make_task2_figures.py`.*
 
-### 4.3 Why these numbers
+### 4.3 Design parameters
 
-| Choice | Reason |
+| Parameter | Rationale |
 |---|---|
 | 48x144 input | 3:1 matches a plate; a 2-line plate gets ~20 px per line, enough for the stroke detail; the cost is only 0.41 GFLOPs |
 | 36 steps per row | CTC needs at least one step per character, plus a blank between two equal neighbours ("1515"). The longest Indian plate has 10 characters, so 21 steps on one row is the worst case; 36 leaves room for slanted and badly cropped plates |
@@ -168,12 +168,12 @@ If the read breaks the Indian plate format, look-alike characters are swapped
 letter or a digit. The smallest fix that yields a valid plate wins; if none
 does, the raw read is kept. The same logic flags noisy labels in Task 1.
 
-## 5. How every model is trained
+## 5. Training setup
 
 Everything is driven by YAML configs in [`configs/`](../configs) and
 reproducible from a clean checkout with `bash scripts/train_all.sh`.
 
-| Principle | How it is enforced | Why it matters |
+| Principle | Implementation | Purpose |
 |---|---|---|
 | **No leakage between train and val** | every model uses the Task 1 split: grouped by video, near-duplicate image and plate number (`anpr.data.registry`) | Task 1 found that a naive split puts 20 duplicate pairs in val, which inflates every score |
 | **Augmentation tied to findings** | `anpr.train.augment`: box jitter (detector boxes are not perfect), yaw/perspective (side lanes), down-and-up sampling to 10-24 px (MLFF resolution), motion blur, night photometrics | each transform simulates a condition the EDA measured, not generic "more data" |
@@ -185,14 +185,14 @@ reproducible from a clean checkout with `bash scripts/train_all.sh`.
 therefore trained on a well-defined subset. Each config states the CPU values and the one-line change for a
 full GPU run.
 
-**Metrics used below.** *Exact match*: the whole plate is right.
+**Metrics.** *Exact match*: the whole plate is right.
 *CER*: character error rate (edits / reference length). *mAP50*: detection
 average precision with a box counted as correct at 50% overlap.
 *Recall*: share of labelled objects found.
 
-## 6. Training results and what they mean
+## 6. Training results
 
-### 6.1 OCR - Fold-CTC
+### 6.1 OCR (Fold-CTC)
 
 **Setup.** 1,849 real plate crops for training, 460 for validation (all
 plate sources, grouped split). Phase 1 (14 epochs): real crops plus 5,000
@@ -213,7 +213,7 @@ chosen on validation exact match. About 25 minutes on the CPU.
 
 ![OCR training curves](assets/task2/ocr_curves.png)
 
-**Reading the curve.**
+**Curve analysis.**
 
 * **The early plateau is solved.** Exact match is 0% at epochs 1-3, 51% at
   epoch 5 and 68% by epoch 14. Without the pretrained stem and synthetic
@@ -226,7 +226,7 @@ chosen on validation exact match. About 25 minutes on the CPU.
   limited by data and capacity, not memorising. More real data is the lever,
   not more epochs.
 
-**What the numbers mean.**
+**Interpretation.**
 
 * **One model reads both layouts.** Two-line plates are only 4 points behind
   single-line, with no router and no splitting step. That is the main design
@@ -241,7 +241,7 @@ chosen on validation exact match. About 25 minutes on the CPU.
 * **11 validation labels break the Indian format** and score 0% by
   construction. On format-valid labels the exact match is 73%.
 
-**What the errors look like.**
+**Error examples.**
 
 ![OCR examples](assets/task2/ocr_examples.png)
 
@@ -257,7 +257,7 @@ The four error kinds in the bottom rows are typical:
   the bracket is read as an extra "1". Grammar repair cannot fix it,
   because this plate type is outside the standard format.
 
-#### Experiment: synthetic two-wheeler, auto and hand-painted plates - not adopted
+#### Experiment: synthetic plate styles (rejected)
 
 Task 1 (section 8.1) found that two-wheeler plates are 1% of the real data
 and auto plates are absent. The synthetic generator got three new styles,
@@ -271,7 +271,7 @@ drawn character by character (`anpr/train/synth.py`):
 The retrain (`configs/ocr_fold_ctc_styles.yaml`) is identical except for the
 synthetic mix: car 40%, two-wheeler 25%, auto 15%, painted 20%.
 
-| Validation slice (460 plates) | Baseline | Styles | Paired test (plates right in only one model) |
+| Validation slice (460 plates) | Baseline | Styles | Paired test |
 |---|---|---|---|
 | All | **71.5%** | 68.7% | baseline-only 35, styles-only 22, p = 0.11 |
 | Single-line (356) | **72.5%** | 67.7% | 31 vs 14, **p = 0.016** |
@@ -288,7 +288,7 @@ two-wheeler plates with text, the styles cannot be shown to help where they
 are meant to, so the baseline stays the default. The styles stay available
 through `synthetic.style_p`.
 
-### 6.2 Plate detector - YOLO11n, 1 class
+### 6.2 Plate detector (YOLO11n)
 
 **v1 setup.** 800 training / 300 validation images (stable subset of the
 grouped split, all plate sources), 512 px, 15 epochs, COCO-pretrained,
@@ -304,7 +304,7 @@ a plate). About 57 minutes on the CPU.
 0.96-0.99 over the last five epochs. The losses are still falling slowly, so
 a full GPU run would mainly tighten the boxes (mAP50-95).
 
-**Why there is a v2.** A score of 0.986 on validation data from the same
+**Motivation for v2.** A score of 0.986 on validation data from the same
 sources says little about a new camera. Task 1 (section 8.2) tested v1 on
 two unseen public-domain (CC0) datasets: close-up photos and 1080p
 multi-lane highway video. On close-ups it held up (0.910), but on the
@@ -329,7 +329,7 @@ Tables: [`docs/assets/task2/plate_eval`](assets/task2/plate_eval) (`python -m an
 
 ![plate detector v2 training](assets/task2/plate_v2_results.svg)
 
-**What it means.**
+**Interpretation.**
 
 * **v2 roughly doubles highway recall** while the original validation score
   stays at 0.98. It is the default (`checkpoints/plate_yolo11n_512_v2_best.pt`).
@@ -340,7 +340,7 @@ Tables: [`docs/assets/task2/plate_eval`](assets/task2/plate_eval) (`python -m an
   which is Task 1 Finding 3 again. The levers are a higher plate-detector
   input size and better camera optics, not more epochs.
 
-### 6.3 Vehicle detector - YOLO11n, 8 classes
+### 6.3 Vehicle detector (YOLO11n, 8 classes)
 
 **Setup.** 600 training / 300 validation UVH-26 frames (official split,
 10,722 boxes), 640 px, 10 epochs, COCO-pretrained, 14 UVH-26 classes mapped
@@ -354,7 +354,7 @@ to 8 toll classes. About 57 minutes on the CPU.
 
 ![vehicle detector training](assets/task2/vehicle_results.svg)
 
-**What it means.**
+**Interpretation.**
 
 * **Not converged.** mAP50 was still rising (0.44 -> 0.50 over the last
   three epochs) when the CPU budget ended. The full UVH-26 training split is
@@ -374,7 +374,7 @@ to 8 toll classes. About 57 minutes on the CPU.
 
 ### 6.4 Scorecard
 
-| Model | Converged? | Main limit now | What a GPU run would change |
+| Model | Converged | Bottleneck | Expected GPU-run gain |
 |---|---|---|---|
 | OCR | yes | real data, especially two-wheeler and auto plates | little without more data; more real plates is the lever |
 | Plate detector v2 | yes | small (<24 px) and distant plates | full data, larger input size; tighter boxes |
@@ -395,9 +395,9 @@ flowchart LR
   PP --> OUT[Toll event: plate, class, confidence]
 ```
 
-### 7.1 Platform facts that drive the design
+### 7.1 Platform constraints
 
-| Resource (Orin NX 16 GB) | Value | Design consequence |
+| Resource (Orin NX 16 GB) | Value | Design impact |
 |---|---|---|
 | AI compute | 100 TOPS (INT8, sparse) at 10-25 W; up to 157 TOPS in "Super" mode at up to 40 W | INT8 for the detectors is the main lever |
 | GPU | 1024-core Ampere, 32 Tensor Cores | all three engines fit; batch plates and vehicles to keep the Tensor Cores busy |
@@ -405,7 +405,7 @@ flowchart LR
 | Memory | 16 GB LPDDR5, 102.4 GB/s, **shared by CPU and GPU** | weights are tiny; bandwidth and frame buffers, not capacity, are the limit |
 | Video decode (NVDEC) | ~18x 1080p30 H.265 (module datasheet) | hard ceiling on streams per box; always decode on NVDEC, never on the CPU |
 
-### 7.2 Latency and throughput budget (estimate, to be confirmed with `trtexec`)
+### 7.2 Latency and throughput budget (estimated)
 
 Measured here: parameters, FLOPs and ONNX-Runtime CPU latency (2-core x86,
 useful only as *relative* cost). Orin figures are **estimates** scaled from
@@ -413,7 +413,7 @@ published Orin NX TensorRT benchmarks (YOLOv8s-640: 7.9 ms FP16, 5.5 ms
 INT8; YOLO11n-640 FP16 ~4-5 ms), not measurements. Section 7.6 gives the
 commands to measure them on a device.
 
-| Model | Params | GFLOPs | ONNX-RT CPU (this workspace) | Orin NX FP16 (est.) | Orin NX INT8 (est.) |
+| Model | Params | GFLOPs | CPU, ONNX Runtime (measured) | Orin NX FP16 (est.) | Orin NX INT8 (est.) |
 |---|---|---|---|---|---|
 | Vehicle YOLO11n @640 | 2.6 M | 6.6 | 60 ms | ~4-5 ms | ~3 ms (GPU) |
 | Plate YOLO11n @512 (per vehicle crop) | 2.6 M | 4.2 | 51 ms | ~3 ms | ~2 ms (GPU) |
@@ -456,7 +456,7 @@ of copying full frames to the CPU.
 
 ### 7.4 Quantisation plan
 
-| Model | Precision | Why |
+| Model | Precision | Rationale |
 |---|---|---|
 | Vehicle detector | **INT8** (post-training, calibrated on ~500 frames covering day, night and all classes) | the largest per-frame cost; detection mAP is robust to INT8 (YOLOv8s on Orin NX: 7.9 -> 5.5 ms) |
 | Plate detector | **INT8**; keep the detection head in FP16 if mAP drops > 1 pt | small objects are the most sensitive to quantisation |
@@ -484,7 +484,7 @@ single-line plates.
   as the last 10.x release with DLA support, so the DLA path pins the
   JetPack/TensorRT version.
 
-### 7.6 How to measure on the device
+### 7.6 On-device measurement
 
 ```bash
 python -m anpr.models.export --ocr checkpoints/ocr_fold_ctc_best.pt \
@@ -514,7 +514,7 @@ message broker.
 | Two-wheeler and auto plates are ~1% of the OCR data | their accuracy is unknown (1 of 6 two-wheeler plates read exactly) | transcribe the two-wheeler close-ups already in the CC0 data |
 | No open gantry data with plate text | end-to-end MLFF accuracy cannot be measured | Task 3 stress tests (blur, angle, occlusion); a small labelled gantry set |
 
-## 9. Reproducing
+## 9. Reproduction
 
 With Docker, using the committed checkpoints:
 

@@ -12,28 +12,28 @@ data and runs with one Docker command.
 > published benchmarks, not measurements on a device. I flag both points
 > wherever they affect a number.
 
-## Results at a glance
+## Key results
 
 On the **461 labelled validation plates** (441 images that no model saw in
 training), running the full pipeline exactly as it would be deployed:
 
-| Question | Answer |
+| Metric | Result |
 |---|---|
-| How many plates are read exactly right, end to end? | **69.0%** (character error rate 7.7%; 15% are off by just one character) |
-| Are two-line plates harder? | **No** - 71.2% exact vs 68.3% for single-line, and no read ever swapped the two lines |
-| How many plates does the detector find? | **98.1%** |
-| Could reads be billed automatically? | **Partly.** 73.8% of reads that pass the plate-format check are fully right; billing only confident reads (OCR confidence >= 0.95) gives **88%** precision for 57% of plates, with the rest sent to manual review |
-| What limits MLFF gantries? | Plate size and exposure: the OCR needs plates **>= 20 px** tall and **<= 0.5 ms** exposure at 100 km/h (stress tests) |
-| Will it run on an Orin NX? | Estimated **5-7 ms of GPU per frame**, so about **5-8 cameras at 25 fps** per module |
+| End-to-end exact match | **69.0%** (character error rate 7.7%; 15% of plates off by one character) |
+| 2-line vs 1-line plates | **71.2% vs 68.3%** exact; no read ever swapped the two lines |
+| Plate detection recall | **98.1%** |
+| Billing precision | 73.8% of format-valid reads fully right; **88%** when only reads with OCR confidence >= 0.95 are billed (57% of plates), the rest go to manual review |
+| MLFF limits | plates **>= 20 px** tall; exposure **<= 0.5 ms** at 100 km/h (stress tests) |
+| Orin NX budget (estimate) | **5-7 ms GPU per frame**: about **5-8 cameras at 25 fps** per module |
 
 ![where plates are lost in the pipeline](docs/assets/task3/funnel.png)
 
-## Evaluation criteria: where to look
+## Evaluation criteria map
 
 This table shows where I address each criterion of the three evaluation
 pillars.
 
-| Pillar (weight) | Criterion | Where I address it |
+| Pillar (weight) | Criterion | Location |
 |---|---|---|
 | **1. Data analysis & problem framing (35%)** | depth of EDA | [Task 1](docs/task1_data_analysis.md): 9 findings, each with its evidence, an example image and the design consequence; full results in its section 5 |
 | | 1-line vs 2-line plates | Task 1, Finding 1 and section 5.2: aspect-ratio calibration on labelled plates + a 96-plate manual audit ([`data_audits/`](data_audits)) |
@@ -49,7 +49,7 @@ pillars.
 | | failure clustering + next steps | Task 3, sections 5-7: rule-based clusters, MLFF stress tests, a prioritised fix table |
 | | PEP 8 / test hygiene | [Task 4](docs/task4_code_quality.md): ruff + black clean, mypy 0 errors, pylint 10/10, 133 tests at 84% coverage, CI |
 
-## Quick start (zero local setup)
+## Quick start
 
 Needs Docker only. No account or token: all data comes from public Kaggle and
 Hugging Face repositories.
@@ -79,7 +79,7 @@ Without Docker (Python >= 3.10): `make setup setup-train` (dependencies),
 `make data eda` (Task 1), `make evaluate` (Task 3), `make check` (every
 quality gate).
 
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ flowchart LR
   GR --> EV["toll event: vehicle, class, plate<br/>(or a no-read for review)"]
 ```
 
-Three decisions carry the design. Each one answers a Task 1 finding:
+Key design decisions, each driven by a Task 1 finding:
 
 1. **A cascade, not one big detector.** A typical car plate is only about
    **12 px** tall in a 1080p multi-lane frame. Shrinking the frame to 640 px
@@ -114,13 +114,13 @@ Three decisions carry the design. Each one answers a Task 1 finding:
    LSTM or attention) runs in FP16 on the Orin's separate deep-learning
    accelerator (DLA), leaving the GPU to the detectors.
 
-## Task 1 - Data
+## Task 1: Data analysis
 
 No single open dataset covers Indian vehicles, plate boxes, plate text,
 2-line plates and a multi-lane camera view, so each stage is trained on the
 source that is strongest for it:
 
-| Source | Used for | Size used | Why I chose it | Licence |
+| Source | Role | Size used | Strength | Licence |
 |---|---|---|---|---|
 | [UVH-26](https://huggingface.co/datasets/iisc-aim/UVH-26) (IISc AIM) | vehicle detection | 600 train + 300 val of 26.6k frames | Bengaluru CCTV, 14 Indian vehicle classes, dense traffic: the closest open stand-in for an MLFF gantry | CC BY 4.0 |
 | [Witvix Indian Truck Plates](https://www.kaggle.com/datasets/witvixsystem/indian-truck-license-plates-sample) | plates + OCR | 470 images, 589 plates | 69% two-line, 43% night, layout labelled per plate | CC BY-NC 4.0 |
@@ -132,9 +132,9 @@ source that is strongest for it:
 The datasets are **downloaded, never committed** (their licences forbid
 redistribution). The docs show only a few small, credited excerpts.
 
-**The 9 findings** (numbered as in the [Task 1 doc](docs/task1_data_analysis.md)):
+**Findings** (numbered as in the [Task 1 doc](docs/task1_data_analysis.md)):
 
-| # | Finding | Consequence for the design |
+| # | Finding | Design impact |
 |---|---|---|
 | 1 | Box shape cannot tell 1-line from 2-line plates outside clean frontal photos (shape rule right 15 of 46 times) | one OCR for both layouts; no routing by box shape |
 | 2 | 3.1% of plate labels break the Indian plate format; 68% of those are look-alike slips (0/O, 8/B, D/0) | the format check and repair become OCR post-processing; suspicious labels go to review |
@@ -148,17 +148,17 @@ redistribution). The docs show only a few small, credited excerpts.
 
 ![aspect ratio by layout](docs/assets/eda/06_aspect_ratio.png)
 
-## Task 2 - Models and edge deployment
+## Task 2: Models and edge deployment
 
 Full write-up: [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md).
 
-| Model | Result on held-out data | Converged? | Main limit now | What a GPU run would change |
+| Model | Validation result | Converged | Bottleneck | Expected GPU-run gain |
 |---|---|---|---|---|
 | Vehicle detector (YOLO11n, 8 classes) | mAP50 0.495 (car 0.84, two-wheeler 0.79, truck 0.36) | **no** - still improving when the CPU budget ran out | training time; rare heavy classes | the biggest gain: full UVH-26, class-balanced sampling |
 | Plate detector v2 (YOLO11n) | mAP50 0.978 on its validation set; 63% recall on unseen highway video (v1: 31%) | yes | plates under 24 px | full data, larger input size |
 | OCR (Fold-CTC) | 71.5% exact on hand-labelled plate crops; 1-line 72.5%, 2-line 68.3% | yes | real two-wheeler / auto plates | little without more data |
 
-What the training showed:
+**Training insights:**
 
 * **OCR.** The first attempt (a plain CNN on real data) predicted "MH0..."
   for every plate for 20 epochs, a known trap of CTC training on small data.
@@ -178,7 +178,7 @@ What the training showed:
 **Edge plan (Orin NX).** Detectors in INT8 on the GPU, the OCR in FP16 on
 the DLA; INT8 engines ship only if accuracy drops < 1 point. Estimated cost:
 
-| Model | Params | GFLOPs | Measured, 2-core CPU (ONNX Runtime) | Orin NX (estimate) |
+| Model | Params | GFLOPs | CPU, ONNX Runtime (measured) | Orin NX (estimated) |
 |---|---|---|---|---|
 | Vehicle YOLO11n @640 | 2.6 M | 6.6 | 60 ms | ~3 ms INT8 |
 | Plate YOLO11n @512, per crop | 2.6 M | 4.2 | 51 ms | ~2 ms INT8 |
@@ -189,7 +189,7 @@ The limits are video decoding and the vehicle stage, not the 16 GB of
 memory. The Task 2 doc gives the `trtexec` commands to confirm the estimates
 on a device.
 
-## Task 3 - Evaluation and failure analysis
+## Task 3: Evaluation and failure analysis
 
 Full write-up: [`docs/task3_evaluation.md`](docs/task3_evaluation.md).
 
@@ -203,7 +203,7 @@ Full write-up: [`docs/task3_evaluation.md`](docs/task3_evaluation.md).
 | Format-valid reads: on a real plate / text fully right | 98.4% / 73.8% (88% at OCR confidence >= 0.95) |
 | Same OCR on hand-labelled boxes (for comparison) | 71.5% - detection costs only 2.5 points |
 
-What the evaluation found:
+**Key findings:**
 
 * **A design flaw, found and fixed.** Originally the plate detector looked
   only inside detected vehicles. On close-up images the vehicle detector
@@ -230,12 +230,12 @@ What the evaluation found:
 
 ![failures by cluster](docs/assets/task3/failures.png)
 
-**Top fixes, in priority order:** read each vehicle over several frames and
+**Priority fixes:** read each vehicle over several frames and
 vote (15% of plates are off by one character); stronger motion-blur
 augmentation; a wider OCR input so the narrow "1" is not lost; plate boxes
 that always cover the whole plate; real painted and two-wheeler plates.
 
-## Task 4 - Code quality
+## Task 4: Code quality
 
 Full write-up: [`docs/task4_code_quality.md`](docs/task4_code_quality.md).
 
@@ -253,7 +253,7 @@ an AI coding assistant and put every change through the same loop: run it on
 real data, inspect the output, test, lint and type-check. The Task 4 doc
 lists the 16 defects this loop caught.
 
-## SLFF vs MLFF: one pipeline, two settings
+## SLFF vs MLFF
 
 | | SLFF (single lane, near field) | MLFF (multi-lane gantry, up to 100 km/h) |
 |---|---|---|

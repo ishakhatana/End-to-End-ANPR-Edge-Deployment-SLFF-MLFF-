@@ -268,6 +268,45 @@ explicit **no-read event**, not a silent drop. That is the hook for manual
 review or a FASTag cross-check against vehicles with hidden or missing
 plates.
 
+## Plate obfuscation and occlusion
+
+Two real-world failure sources that none of the open datasets labels, so I
+could not measure them directly. The design handles both at the vehicle level:
+a vehicle that is seen but not read is reported, never dropped.
+
+| Scenario | Current behaviour | Mitigation | Status |
+|---|---|---|---|
+| **Deliberate obfuscation**: plate covered, smeared with mud or paint, tinted or reflective covers, bent plates, removed plates | The plate detector misses it or the OCR misreads it (the missed-plate examples in Task 3 are hand-painted or low-contrast); most broken reads fail the plate-format check | the vehicle becomes a **no-read event** for review; 850 nm IR illumination, which sees through many tinted covers; a classifier separating "no plate", "plate unreadable" and "plate read" | no-read reporting built; the rest designed |
+| **Cloned or forged plates**: a valid-looking plate copied from another vehicle | The read passes the format check, so the pipeline alone cannot detect it | cross-check with FASTag (RFID): a plate-tag mismatch, or a detected class that differs from the tag's class (a truck carrying a car tag), flags the transaction; compare front and rear plates where both cameras exist | designed; the vehicle class comes from the vehicle detector |
+| **Non-standard plates**: decorative fonts, stickers, regional script | The OCR misreads them (Task 3 cluster `multi_error`); reads outside the format are withheld | manual validation for non-standard plates; more real examples in training | partly built (format check) |
+| **A large vehicle hides a smaller one**: a truck in the next lane, or tailgating, covers a car or two-wheeler for some frames | In that frame the hidden vehicle or plate cannot be detected; the stress test shows the OCR fails once more than 20% of the plate is hidden | **tracking across frames**: the vehicle is usually visible before or after the occlusion, and reads accumulate per track; per-lane overhead cameras plus a rear-facing camera reduce cross-lane occlusion; radar or laser vehicle profiling counts and separates vehicles optics cannot see, so a hidden vehicle still produces a no-read event; FASTag reads do not depend on line of sight | occlusion measured by simulation only (Task 3, section 6); tracking and sensor fusion designed, not built |
+
+## Results against production targets
+
+The numbers are strong for a CPU-trained prototype but **not yet production
+grade**:
+
+| Component | This project | Reference point | Verdict |
+|---|---|---|---|
+| Vehicle detector | mAP50 **0.495** (YOLO11n, 600 training frames, 8 classes) | UVH-26 paper, full training set, 14 classes: YOLO11-S 0.49, YOLO11-X 0.53, RT-DETR-X 0.74 mAP50 ([arXiv 2511.02563](https://arxiv.org/abs/2511.02563)) | in line with published YOLO baselines despite 2% of the data; a transformer detector is the upgrade path |
+| Plate detector | **98.1%** recall end to end; 0.978 mAP50 | - | strong on near-field images; highway recall 64% is the weak point |
+| OCR, end to end | **69.0%** exact; **74.0%** on the 242 "clean standard" plates (format-valid, >= 24 px, not blurred) | NHAI / IHMCL MLFF tenders ask for reading accuracy up to **99.5%** on standard plates visible to the human eye ([IHMCL pre-bid response, 2025](https://ihmcl.co.in/wp-content/uploads/2025/06/Gharaunda-Responsetoprebid-20062025.pdf)) | **large gap** |
+
+The tender figure is per vehicle, from purpose-built global-shutter cameras
+with IR lighting and several frames per vehicle; my figure is a single frame
+from mixed web, video and truck photos. Even allowing for that, the OCR is
+the gap to close. The levers, in order of expected impact:
+
+1. **Real OCR training data.** The OCR learned from 1,849 real plate crops;
+   production systems use hundreds of thousands. Training and validation loss
+   are already equal, so the model is data-limited, not under-trained.
+2. **Multi-frame voting per vehicle track.** 15% of plates are off by one
+   character, which voting over 3-5 frames largely removes.
+3. **A stronger recogniser** once data allows, such as an attention-based
+   reader (PARSeq-style) in FP16, kept within the Orin budget.
+4. **Camera specification:** plates >= 20 px tall and exposure <= 0.5 ms at
+   100 km/h (Task 3, section 6).
+
 ## Limitations and next steps
 
 | Limitation | Effect | Next step |

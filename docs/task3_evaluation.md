@@ -155,6 +155,7 @@ switched off per camera if the GPU budget is tight.
 | Witvix trucks (day / night) | 70 / 50 | 72.9% / 70.0% | 6.8% / 9.5% | | | |
 | Web, OLX and video frames (Sai Sirisha) | 338 | 67.8% | 7.7% | | | |
 | Plates < 16 px / 16-24 / 24-40 / 40-80 / >= 80 px | 54 / 89 / 90 / 115 / 113 | 64.8 / 74.2 / 64.4 / 62.6 / 77.0% | | | | |
+| "Clean standard" plates: format-valid reference, >= 24 px, not blurred | 242 | 74.0% | | | | |
 | *For comparison: OCR on hand-labelled boxes* | 460 | 71.5% | 5.9% | 16.1% | 5.9% | 6.5% |
 
 **Interpretation.**
@@ -382,6 +383,12 @@ every vehicle without a valid plate, to manual review.
   every OCR number is a slight underestimate.
 * **One frame per vehicle.** Without tracking, every plate gets one read;
   a deployed system gets several and votes.
+* **Far from a production target.** NHAI / IHMCL MLFF tenders ask for
+  reading accuracy up to 99.5% on standard plates visible to the eye. The
+  closest slice here, 242 "clean standard" plates, reaches 74.0% from a
+  single frame. The tender figure comes from dedicated cameras and several
+  frames per vehicle, but the OCR remains the gap to close (README,
+  "Results against production targets").
 
 ## 9. Reproduction
 

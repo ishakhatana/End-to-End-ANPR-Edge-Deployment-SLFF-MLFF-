@@ -307,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     confusions = char_confusions(fails[fails.detected])
     confusions.to_csv(args.out / "char_confusions.csv", index=False)
     conditions = condition_table(df)
+    clean = df.ref_valid & ~df.small & ~df.blurred
     conditions.to_csv(args.out / "conditions.csv", index=False)
     summary = {
         "plates": n,
@@ -328,6 +329,12 @@ def main(argv: list[str] | None = None) -> int:
             3,
         ),
         "conditions": conditions.to_dict(orient="records"),
+        # Closest slice to the "standard plate, visible to the eye" wording of toll tenders.
+        "clean_standard_plates": {
+            "rule": "reference passes the plate grammar, plate >= 24 px tall, not in the blurred 20%",
+            "plates": int(clean.sum()),
+            "exact": round(float(df.exact[clean].mean()), 3) if clean.any() else None,
+        },
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=1, default=str))
     logger.info("clusters:\n%s", clusters.to_string(index=False))

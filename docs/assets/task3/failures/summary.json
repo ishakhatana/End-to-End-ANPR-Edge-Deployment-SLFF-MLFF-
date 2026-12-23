@@ -144,5 +144,10 @@
    "failure_rate_with": 1.0,
    "failure_rate_without": 0.292
   }
- ]
+ ],
+ "clean_standard_plates": {
+  "rule": "reference passes the plate grammar, plate >= 24 px tall, not in the blurred 20%",
+  "plates": 242,
+  "exact": 0.74
+ }
 }

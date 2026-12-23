@@ -3,6 +3,9 @@
 #   eda   (default) download any missing datasets, then run the EDA
 #   test            run the unit tests (no network or data needed)
 #   lint            ruff + black --check
+#   evaluate        (model image) Task 3 end to end: download, EDA tables, OCR eval, pipeline, clusters
+#   infer           (model image) annotate every image in /app/input into /app/reports/infer
+#   train           (model image) all three CPU-scoped trainings (hours)
 #   *               run the given command
 set -euo pipefail
 
@@ -19,6 +22,13 @@ case "${1:-eda}" in
     echo "Open $OUT/index.html (mounted at ./reports/eda/index.html on the host)."
     ;;
   test) shift; exec python -m pytest "$@" ;;
+  evaluate) exec bash scripts/run_evaluation.sh ;;
+  infer)
+    shift
+    if [ "$#" -eq 0 ]; then set -- /app/input; fi
+    exec python -m anpr.models.infer "$@" --out /app/reports/infer
+    ;;
+  train) exec bash scripts/train_all.sh ;;
   lint) ruff check . && black --check . ;;
   *) exec "$@" ;;
 esac

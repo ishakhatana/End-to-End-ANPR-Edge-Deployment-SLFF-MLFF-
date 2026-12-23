@@ -23,3 +23,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f docker/Dockerfile -t anpr-eda .
       - run: docker run --rm anpr-eda test
+  docker-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/Dockerfile.models -t anpr-models .
+      - run: docker run --rm anpr-models test
+      - name: inference smoke test on a blank frame
+        run: |
+          mkdir -p input out && python3 -c "import struct,zlib;w,h=64,48;raw=b''.join(b'\x00'+b'\x80'*w*3 for _ in range(h));png=b'\x89PNG\r\n\x1a\n'+b''.join(struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)) for t,d in [(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0)),(b'IDAT',zlib.compress(raw)),(b'IEND',b'')]);open('input/blank.png','wb').write(png)"
+          chmod 777 input out
+          docker run --rm -v "$PWD/input:/app/input" -v "$PWD/out:/app/reports" anpr-models infer
+          test -f out/infer/results.jsonl

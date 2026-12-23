@@ -9,4 +9,5 @@ reports
 runs
 exports
 weights
-checkpoints
+docs
+input

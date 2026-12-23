@@ -14,9 +14,9 @@
 | Clean, modular architecture: `data/`, `models/`, `train/`, `eval/`, `docker/` | One package, `anpr/`, with five layers (`data`, `eda`, `models`, `train`, `eval`) plus `docker/`, `configs/`, `scripts/`, `tests/`. The largest module is 451 lines; every training, evaluation and download step is a module with a CLI (`python -m anpr.<layer>.<module>`) | **architecture tests** (`tests/test_architecture.py`) fail the build if a layer imports upwards |
 | PEP 8, consistent formatting | **black** (line length 110) + **ruff** with 11 rule families: pycodestyle, pyflakes, isort, bugbear, pyupgrade, pep8-naming, pydocstyle, simplify, pylint rules, annotations | `make lint`: 0 findings |
 | pylint | **pylint 10.00/10** on `anpr/` and `scripts/` | `make pylint` (CI fails under 9.5) |
-| Type hints | Every function in `anpr/` and `scripts/` is annotated (ruff `ANN`); **mypy** checks `anpr/`, `scripts/` and `tests/` | `make typecheck`: 0 errors in 65 files |
+| Type hints | Every function in `anpr/` and `scripts/` is annotated (ruff `ANN`); **mypy** checks `anpr/`, `scripts/` and `tests/` | `make typecheck`: 0 errors in 67 files |
 | Clear docstrings | Every public module, class and function has one (ruff `D`: summary line in the imperative); module docstrings explain *why* (the design reason, the Task 1 finding behind a threshold) | `make lint` |
-| Unit tests for parsers, metrics, regex / post-processing, inference shapes | **129 tests** in 9 files, **85% line coverage**, ~40 s on a laptop CPU, no network or real data needed (synthetic fixtures in each source's native format) | `make cov` (CI fails under 80%) |
+| Unit tests for parsers, metrics, regex / post-processing, inference shapes | **132 tests** in 10 files, **84% line coverage**, ~40 s on a laptop CPU, no network or real data needed (synthetic fixtures in each source's native format) | `make cov` (CI fails under 80%) |
 | AI code accountability | Every change goes through the same loop: run on real data, look at the output, test, lint, type-check. Defects found that way are logged in section 5 | CI on every push; the log below |
 
 One command runs every gate locally, exactly as CI does: **`make check`**.
@@ -30,10 +30,12 @@ anpr/
   data/       sources -> one schema. Parsers (CSV, Pascal VOC, COCO, YOLO), plate grammar + repair,
               layout resolution, leakage-aware splits, near-duplicate detection, downloader, registry
   eda/        Task 1: per-object tables, anomaly rules, statistics, plots, galleries, HTML/Markdown report
-  models/     Task 2: Fold-CTC OCR + its input format, CTC charset/codec, the deployed cascade, ONNX export
+  models/     Task 2: Fold-CTC OCR + its input format, CTC charset/codec, the deployed cascade, ONNX export,
+              the inference CLI (annotated images + JSON)
   train/      Task 2: YOLO dataset export, OCR crop cache + datasets, augmentation, synthetic plates, trainers
   eval/       Task 3: metrics, end-to-end runner, OCR / plate-detector evaluation, failure clustering, stress tests
-docker/       Dockerfile + entrypoint (eda | test | lint), used by docker-compose.yml
+docker/       two images - slim data (no torch) and models (CPU torch + checkpoints) - and one entrypoint
+              (eda | test | lint | evaluate | infer | train), used by docker-compose.yml
 configs/      one YAML per training run (CPU values + the one-line GPU overrides in comments)
 scripts/      thin figure/report scripts and train_all.sh; all logic lives in anpr/
 tests/        pytest; synthetic native-format fixtures in conftest.py
@@ -89,7 +91,7 @@ imports it from there.
 |---|---|---|
 | **black** | line length 110, Python 3.10 target | formatted |
 | **ruff** | `E W F I B UP N D SIM PL ANN`; tests exempt from `D`, `ANN`, magic numbers | 0 findings |
-| **mypy** | `check_untyped_defs`, `no_implicit_optional`, `warn_unused_ignores`; OpenCV, Ultralytics and torchvision treated as untyped (their stubs are incomplete), so mypy checks *our* code | 0 errors (65 files) |
+| **mypy** | `check_untyped_defs`, `no_implicit_optional`, `warn_unused_ignores`; OpenCV, Ultralytics and torchvision treated as untyped (their stubs are incomplete), so mypy checks *our* code | 0 errors (67 files) |
 | **pylint** | same line length; torch / cv2 allowed as C extensions | **10.00 / 10** |
 | **pre-commit** | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml): whitespace / YAML / merge-conflict / file-size hooks + ruff, black, mypy | runs on every commit |
 
@@ -113,7 +115,7 @@ imports it from there.
 | **Data parsers** | `test_parsers_eda.py`, `test_extras_and_linking.py` | each of the 6 parsers on synthetic files in its real on-disk format: Witvix CSV, DataCluster VOC (both attribute styles), Sai Sirisha (text in the object name, video grouping), UVH-26 COCO (missing images, class mapping), both YOLO plate sets (unlabelled images skipped, split fixed by video); missing sources skipped |
 | **Regex / post-processing** | `test_plate_text.py` | normalisation, the standard + BH plate grammar, line separators, character-class patterns, look-alike groups, grammar repair (fixes look-alikes, leaves valid and unfixable strings alone) |
 | **Metrics** | `test_models_training.py`, `test_eval_task3.py`, `test_extras_and_linking.py` | edit distance, CER and the off-by-1/2/3+ buckets; the edit script (its cost equals the edit distance and it rebuilds both strings); one-to-one IoU matching; every failure-cluster rule and their order |
-| **Inference shapes** | `test_models_training.py`, `test_eval_task3_pipeline.py` | the OCR maps `[B, 3, H, W]` to `[2*W/4, B, 37]` for several sizes; it can overfit a tiny batch; ONNX output matches PyTorch; the full cascade runs on a frame and returns typed results; NMS, box clipping, vehicle ownership; stress transforms keep shape and dtype |
+| **Inference shapes** | `test_models_training.py`, `test_eval_task3_pipeline.py`, `test_infer.py` | the OCR maps `[B, 3, H, W]` to `[2*W/4, B, 37]` for several sizes; it can overfit a tiny batch; ONNX output matches PyTorch; the full cascade runs on a frame and returns typed results; NMS, box clipping, vehicle ownership; stress transforms keep shape and dtype; the inference CLI's JSON records and drawing |
 | Data integrity | `test_schema_layout.py`, `test_parsers_eda.py` | box geometry and IoU, layout-resolution priority, taxonomy, deterministic stratified splits, duplicates and video frames never straddle train/val, anomaly rules find planted problems |
 | Runners (smoke) | `test_runners.py` | OCR training for 2 epochs on fixtures (checkpoints, metrics, phases), detector training for 1 epoch, OCR evaluation, end-to-end matching / funnel / slices with a stub pipeline, the failure-clustering CLI, the downloader's failure handling (no network) |
 | Architecture | `test_architecture.py` | layering (section 1.2); data/eda import without torch |
@@ -124,10 +126,10 @@ imports it from there.
 |---|---|---|
 | `data` | 830 | 87% |
 | `eda` | 881 | 91% |
-| `models` | 285 | 80% |
+| `models` | 357 | 77% |
 | `train` | 722 | 87% |
-| `eval` | 595 | 70% |
-| **total** | **3,314** | **85%** |
+| `eval` | 600 | 70% |
+| **total** | **3,391** | **84%** |
 
 What is *not* unit-tested, on purpose: network downloads (the downloader's
 logic is tested with the network stubbed out) and the parts of the
@@ -150,10 +152,10 @@ when the file is absent.
 
 | Where | What runs |
 |---|---|
-| **GitHub Actions**, every push and pull request ([`ci.yml`](../.github/workflows/ci.yml)) | job 1: ruff + black -> mypy -> pylint -> pytest with coverage >= 80%. Job 2: builds the Docker image and runs the test suite inside it (no torch) |
+| **GitHub Actions**, every push and pull request ([`ci.yml`](../.github/workflows/ci.yml)) | job 1: ruff + black -> mypy -> pylint -> pytest with coverage >= 80%. Job 2: builds the data image and runs the test suite inside it (no torch). Job 3: builds the model image, runs the full suite and an inference smoke test |
 | **pre-commit**, every commit | the same formatting, lint and type checks on changed files |
 | **Make** | `make lint`, `make typecheck`, `make pylint`, `make cov`, and `make check` for all four |
-| **Docker** | `docker compose run --rm tests` (tests), `... eda` (Task 1 pipeline), `docker run anpr-eda lint` |
+| **Docker** | data image: `docker compose run --rm eda` (Task 1), `... tests`, `docker run anpr-eda lint`. Model image: `... evaluate` (Task 3 end to end), `... infer` (pipeline on your images), `... tests-models` (full suite). CI builds both images and runs their tests, plus an inference smoke test |
 
 ## 5. AI code accountability
 

@@ -1,0 +1,39 @@
+# Model image (Tasks 2-3): CPU PyTorch + Ultralytics + the committed checkpoints.
+# Build:  docker compose build evaluate
+# Run:    docker compose run --rm evaluate   -> full Task 3 evaluation into ./reports
+#         docker compose run --rm infer      -> annotate every image in ./input into ./reports/infer
+#         docker compose run --rm tests-models  -> the full test suite incl. model tests
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    MPLBACKEND=Agg \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    YOLO_CONFIG_DIR=/tmp/ultralytics
+
+# Ultralytics pulls in the full opencv-python, which needs these two shared libraries.
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+
+COPY requirements.txt requirements-dev.txt requirements-train.txt ./
+RUN pip install -r requirements-train.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+    && pip install -r requirements-dev.txt
+
+COPY pyproject.toml README.md ./
+COPY anpr ./anpr
+COPY configs ./configs
+COPY checkpoints ./checkpoints
+COPY data_audits ./data_audits
+COPY scripts ./scripts
+COPY tests ./tests
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN pip install --no-deps -e . && chmod +x /usr/local/bin/entrypoint.sh \
+    && useradd --create-home --uid 1000 anpr && chown -R anpr /app
+USER anpr
+
+VOLUME ["/app/datasets", "/app/reports", "/app/input"]
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["evaluate"]

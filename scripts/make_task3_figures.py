@@ -16,6 +16,7 @@ Run after ``anpr.eval.e2e`` (both modes), ``anpr.eval.failures`` and
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -228,6 +229,10 @@ def stress() -> None:
 
 def main() -> None:
     """Render every figure."""
+    global OUT  # noqa: PLW0603  # pylint: disable=global-statement
+    ap = argparse.ArgumentParser(description="Render the Task 3 figures.")
+    ap.add_argument("--out", type=Path, default=OUT, help="output folder (default: docs/assets/task3)")
+    OUT = ap.parse_args().out
     OUT.mkdir(parents=True, exist_ok=True)
     plates = pd.read_csv(E2E / "whole" / "plates.csv", keep_default_na=False, dtype={"ref": str, "read": str})
     paths = _paths()

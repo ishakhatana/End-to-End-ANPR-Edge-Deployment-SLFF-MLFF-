@@ -1,6 +1,9 @@
-# One command to reproduce the data analysis:
-#   docker compose run --rm eda
-# Results: ./reports/eda/index.html   (datasets cached in ./datasets)
+# Zero-setup commands (datasets are cached in ./datasets, results go to ./reports):
+#   docker compose run --rm eda            Task 1: download data + EDA  -> reports/eda/index.html
+#   docker compose run --rm tests          unit tests in the slim data image (no torch)
+#   docker compose run --rm evaluate       Tasks 2-3: full evaluation with the committed checkpoints
+#   docker compose run --rm infer          annotate every image in ./input -> reports/infer
+#   docker compose run --rm tests-models   full test suite incl. model tests
 services:
   eda:
     build:
@@ -21,4 +24,33 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+    command: ["test"]
+
+  evaluate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.models
+    image: anpr-slff-mlff/models:0.1.0
+    command: ["evaluate"]
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - ./datasets:/app/datasets
+      - ./reports:/app/reports
+
+  infer:
+    image: anpr-slff-mlff/models:0.1.0
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.models
+    command: ["infer"]
+    volumes:
+      - ./input:/app/input
+      - ./reports:/app/reports
+
+  tests-models:
+    image: anpr-slff-mlff/models:0.1.0
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.models
     command: ["test"]

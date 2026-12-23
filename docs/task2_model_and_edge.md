@@ -233,8 +233,8 @@ chosen on validation exact match. About 25 minutes on the CPU.
   (section 7) is designed to recover much of this.
 * **Grammar repair adds little here (+0.2 pt).** Some *reference labels*
   contain the same 0/O and 8/B slips (Task 1), so the model learns them and
-  repair cannot help. It matters more on clean labels; Task 3 separates the
-  two.
+  repair cannot help. It matters more on clean labels; Task 3 (section 5)
+  separates label errors from model errors.
 * **11 validation labels break the Indian format** and score 0% by
   construction. On format-valid labels the exact match is 73%.
 
@@ -366,7 +366,8 @@ to 8 toll classes. About 57 minutes on the CPU.
   needs a vehicle box to crop; the class only sets the toll category. On
   the highway test, the vehicle stage found the vehicle for **98.5%** of
   labelled plates, so it is already good enough to feed the cascade. Task 3
-  reports this "class-agnostic" recall separately from the 8-class mAP.
+  measures how many plates are lost at the vehicle stage separately from the
+  8-class mAP (its stage funnel).
 
 ### 6.4 Scorecard
 
@@ -504,6 +505,15 @@ message broker.
 | No open gantry data with plate text | end-to-end MLFF accuracy cannot be measured | Task 3 stress tests (blur, angle, occlusion); a small labelled gantry set |
 
 ## 9. Reproducing
+
+With Docker, using the committed checkpoints:
+
+```bash
+docker compose run --rm evaluate     # evaluation of all three models + the full pipeline (Task 3)
+docker compose run --rm infer        # run the pipeline on your own images in ./input
+```
+
+Retraining from scratch:
 
 ```bash
 make setup-train

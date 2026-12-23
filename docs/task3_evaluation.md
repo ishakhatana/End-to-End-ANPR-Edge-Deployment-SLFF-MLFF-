@@ -97,7 +97,7 @@ tables). Slices by source, day/night and plate height are in
 | Detector | Validation data | mAP50 | mAP50-95 | Precision | Recall |
 |---|---|---|---|---|---|
 | Vehicle, 8 classes | 300 UVH-26 CCTV frames | 0.495 | 0.365 | 0.630 | 0.477 |
-| Plate (v2) | 300 images, plate sources | 0.978 | - | 0.930 | 0.936 |
+| Plate (v2) | 300 images, plate sources | 0.978 | 0.766 | 0.930 | 0.936 |
 | Plate (v2), full cascade | 50 frames of held-out highway video (84 plates) | - | - | - | 0.63 at IoU 0.5, 0.82 at 0.3 |
 
 The vehicle detector is weakest on the rare, toll-critical classes (truck
@@ -344,6 +344,16 @@ be specified with the numbers above.
   a deployed system gets several and votes.
 
 ## 9. Reproducing
+
+One command, with zero setup, from a clean checkout (downloads the data,
+builds the EDA tables, runs everything below and renders the figures into
+`reports/`; reproduces 318 / 461 exactly):
+
+```bash
+docker compose run --rm evaluate          # or, without Docker: bash scripts/run_evaluation.sh
+```
+
+Step by step:
 
 ```bash
 python -m anpr.eval.e2e --no-whole-frame --out reports/e2e/gated    # vehicle-gated cascade

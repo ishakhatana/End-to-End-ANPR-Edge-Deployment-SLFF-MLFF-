@@ -95,7 +95,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--checkpoint", type=Path, default=Path("checkpoints/ocr_fold_ctc_best.pt"))
     ap.add_argument("--cache-dir", type=Path, default=Path("datasets/_cache/ocr_crops"))
     ap.add_argument("--out", type=Path, default=Path("reports/ocr_eval/baseline"))
+    ap.add_argument(
+        "--data-root", type=Path, default=Path("datasets"), help="used to build a missing crop cache"
+    )
     args = ap.parse_args(argv)
+    if not (args.cache_dir / "index.csv").is_file():
+        from anpr.data.registry import load_all
+        from anpr.train.ocr_data import build_crop_cache
+
+        build_crop_cache(load_all(args.data_root), args.cache_dir)
     s = evaluate(args.checkpoint, args.cache_dir, args.out)
     print(json.dumps({k: s[k] for k in ("overall", "layout", "vehicle_class")}, indent=1, default=str))
     return 0

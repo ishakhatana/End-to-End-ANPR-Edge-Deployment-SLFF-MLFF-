@@ -123,9 +123,9 @@ def run(checkpoint: Path, cache_dir: Path, min_height: float = 40.0) -> pd.DataF
                     "exact": round(s.exact_match, 3),
                     "cer": round(s.cer, 3),
                     "exact_two_line": round(s2.exact_match, 3),
-                    "exposure_ms_at_100kmh": round(level * MS_PER_PERCENT, 1)
-                    if name == "motion_blur"
-                    else None,
+                    "exposure_ms_at_100kmh": (
+                        round(level * MS_PER_PERCENT, 1) if name == "motion_blur" else None
+                    ),
                 }
             )
             logger.info("%s %s: exact %.3f", name, level, s.exact_match)

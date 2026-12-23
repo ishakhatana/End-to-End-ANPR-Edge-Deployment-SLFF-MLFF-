@@ -421,8 +421,11 @@ Per lane camera at 25 fps (40 ms per frame):
   read yet. Tracking turns "every vehicle, every frame" into "each vehicle
   3-5 times": ~1-2 ms per frame on average;
 * OCR: < 0.5 ms per frame on average (batched, 0.4 GFLOPs per plate);
-* **=> ~5 ms of GPU per frame**, so one Orin NX GPU serves roughly **6-8
-  cameras at 25 fps**, or 12-16 at 12.5 fps (with tracking, enough below
+* optional whole-frame plate pass (the pipeline default since the Task 3
+  evaluation, where it recovered plates on vehicles the vehicle detector
+  missed): ~2 ms per frame, and can be switched off per camera;
+* **=> ~5 ms of GPU per frame** (~7 ms with the whole-frame pass, i.e. ~5
+  cameras), so one Orin NX GPU serves roughly **6-8 cameras at 25 fps**, or 12-16 at 12.5 fps (with tracking, enough below
   ~60 km/h). The binding limits are the GPU time for the vehicle stage and
   NVDEC (~18 x 1080p30) for decoding, not memory.
 

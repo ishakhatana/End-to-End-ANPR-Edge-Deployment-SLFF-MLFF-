@@ -1,0 +1,148 @@
+{
+ "plates": 461,
+ "failures": 143,
+ "blur_threshold_laplacian_var": 1285.4,
+ "clusters": [
+  {
+   "cluster": "missed_plate",
+   "plates": 8.0,
+   "ocr_right_on_gt_crop": 3.0,
+   "median_ed": 9.5,
+   "small": 0.0,
+   "blurred": 3.0,
+   "night_glare": 4.0,
+   "share_of_failures": 0.056,
+   "exact_match_headroom_pt": 1.7
+  },
+  {
+   "cluster": "loose_box",
+   "plates": 0.0,
+   "ocr_right_on_gt_crop": 0.0,
+   "median_ed": 0.0,
+   "small": 0.0,
+   "blurred": 0.0,
+   "night_glare": 0.0,
+   "share_of_failures": 0.0,
+   "exact_match_headroom_pt": 0.0
+  },
+  {
+   "cluster": "label_noise",
+   "plates": 8.0,
+   "ocr_right_on_gt_crop": 0.0,
+   "median_ed": 1.0,
+   "small": 3.0,
+   "blurred": 2.0,
+   "night_glare": 2.0,
+   "share_of_failures": 0.056,
+   "exact_match_headroom_pt": 1.7
+  },
+  {
+   "cluster": "two_line_mapping",
+   "plates": 5.0,
+   "ocr_right_on_gt_crop": 1.0,
+   "median_ed": 3.0,
+   "small": 0.0,
+   "blurred": 1.0,
+   "night_glare": 2.0,
+   "share_of_failures": 0.035,
+   "exact_match_headroom_pt": 1.1
+  },
+  {
+   "cluster": "edge_truncation",
+   "plates": 4.0,
+   "ocr_right_on_gt_crop": 3.0,
+   "median_ed": 2.0,
+   "small": 1.0,
+   "blurred": 0.0,
+   "night_glare": 2.0,
+   "share_of_failures": 0.028,
+   "exact_match_headroom_pt": 0.9
+  },
+  {
+   "cluster": "repeated_char_collapse",
+   "plates": 2.0,
+   "ocr_right_on_gt_crop": 1.0,
+   "median_ed": 1.0,
+   "small": 0.0,
+   "blurred": 1.0,
+   "night_glare": 1.0,
+   "share_of_failures": 0.014,
+   "exact_match_headroom_pt": 0.4
+  },
+  {
+   "cluster": "confusable_chars",
+   "plates": 6.0,
+   "ocr_right_on_gt_crop": 1.0,
+   "median_ed": 1.0,
+   "small": 3.0,
+   "blurred": 1.0,
+   "night_glare": 2.0,
+   "share_of_failures": 0.042,
+   "exact_match_headroom_pt": 1.3
+  },
+  {
+   "cluster": "same_class_swap",
+   "plates": 51.0,
+   "ocr_right_on_gt_crop": 15.0,
+   "median_ed": 1.0,
+   "small": 16.0,
+   "blurred": 19.0,
+   "night_glare": 11.0,
+   "share_of_failures": 0.357,
+   "exact_match_headroom_pt": 11.1
+  },
+  {
+   "cluster": "multi_error",
+   "plates": 59.0,
+   "ocr_right_on_gt_crop": 12.0,
+   "median_ed": 2.0,
+   "small": 19.0,
+   "blurred": 17.0,
+   "night_glare": 8.0,
+   "share_of_failures": 0.413,
+   "exact_match_headroom_pt": 12.8
+  }
+ ],
+ "stage": {
+  "ocr": 102,
+  "crop_from_detector": 33,
+  "detection": 8
+ },
+ "two_line_errors": {
+  "line_garbled": 4,
+  "line_dropped": 1
+ },
+ "confusable_share_of_substitutions": 0.164,
+ "conditions": [
+  {
+   "condition": "small (<24 px)",
+   "plates_with": 143,
+   "failure_rate_with": 0.294,
+   "failure_rate_without": 0.318
+  },
+  {
+   "condition": "blurred (lowest 20%)",
+   "plates_with": 92,
+   "failure_rate_with": 0.478,
+   "failure_rate_without": 0.268
+  },
+  {
+   "condition": "night or glare",
+   "plates_with": 108,
+   "failure_rate_with": 0.296,
+   "failure_rate_without": 0.314
+  },
+  {
+   "condition": "two-line",
+   "plates_with": 104,
+   "failure_rate_with": 0.288,
+   "failure_rate_without": 0.317
+  },
+  {
+   "condition": "reference breaks grammar",
+   "plates_with": 12,
+   "failure_rate_with": 1.0,
+   "failure_rate_without": 0.292
+  }
+ ]
+}

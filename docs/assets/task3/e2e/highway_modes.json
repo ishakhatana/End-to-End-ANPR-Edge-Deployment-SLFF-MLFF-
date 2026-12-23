@@ -1,0 +1,32 @@
+{
+ "whole_frame_512": {
+  "recall@0.5": 0.226,
+  "recall@0.3": 0.25,
+  "plates": 84
+ },
+ "whole_frame_1280": {
+  "recall@0.5": 0.381,
+  "recall@0.3": 0.655,
+  "plates": 84
+ },
+ "vehicle_gated_cascade_512": {
+  "recall@0.5": 0.631,
+  "recall@0.3": 0.821,
+  "recall@0.3 h 0-16px": "0/0",
+  "recall@0.3 h 16-24px": "7/12",
+  "recall@0.3 h 24-40px": "31/37",
+  "recall@0.3 h >=40px": "31/35"
+ },
+ "pipeline_vehicle_gated": {
+  "recall@0.5": 0.619,
+  "recall@0.3": 0.821,
+  "unmatched_boxes@0.5": 56,
+  "plates": 84
+ },
+ "pipeline_whole_frame": {
+  "recall@0.5": 0.643,
+  "recall@0.3": 0.833,
+  "unmatched_boxes@0.5": 60,
+  "plates": 84
+ }
+}

@@ -1,0 +1,363 @@
+# Task 3 - Evaluation, Error Clustering & Qualitative Visualisation
+
+> **How to read this.** Section 0 is the whole result on one page.
+> Sections 1-2 define what is measured and why. Section 3 gives the
+> numbers, stage by stage and end to end. Section 4 shows wins and failures.
+> Section 5 groups the failures into clusters. Section 6 stress-tests the
+> MLFF conditions the data barely covers. Section 7 turns all of it into a
+> prioritised list of fixes. Every number comes from a file under
+> `reports/` that one command regenerates (section 9); the tables used here
+> are snapshotted in [`docs/assets/task3`](assets/task3).
+
+## 0. The result on one page
+
+**The full pipeline** (vehicle detector -> plate detector -> Fold-CTC OCR ->
+grammar repair), run on the **461 labelled plates of the validation split**
+(441 images, never seen in training):
+
+| | Result |
+|---|---|
+| Plates read **exactly** end to end | **69.0%** (318 / 461) |
+| Character error rate (CER), end to end | **7.7%** |
+| Off by 1 / 2 / 3+ characters | 15.0% / 7.6% / 8.5% |
+| 1-line vs 2-line plates, exact | **68.3% vs 71.2%** - two-line plates are *not* worse |
+| Plates found by the detector (IoU >= 0.5) | **98.1%** |
+| Precision of reads that pass the plate-format check | **98.4%** (99.5% with containment NMS) |
+| Same OCR on hand-labelled boxes (upper bound for this OCR) | 71.5% |
+
+**Five findings that matter:**
+
+1. **The vehicle gate loses a quarter of the plates on near-field images.**
+   As designed for MLFF, the plate detector only looked inside detected
+   vehicles. On close-up photos the vehicle detector (trained on CCTV)
+   often misses the vehicle, and its plate is lost: 71% of plates found,
+   49% read. Also running the plate detector on the whole frame fixes this:
+   **98% found, 69% read**. On highway video it costs nothing (recall 62% -> 64%).
+   This is now the pipeline default (`whole_frame=True`), for both camera
+   types.
+2. **The OCR, not detection, is now the bottleneck.** Detector boxes lose
+   only 2.5 points against perfect hand-labelled boxes (69.0% vs 71.5%).
+   Of the 143 failures, 102 are wrong even on the hand-labelled crop.
+3. **The largest failure clusters are digit-for-digit and letter-for-letter
+   swaps** (5<->6, 8<->9, N<->H). The plate grammar cannot catch them, because
+   the wrong read is still a valid plate. The classic look-alike pairs
+   (0/O, 8/B) are only 16% of character substitutions; grammar repair already
+   handles most of them.
+4. **Two-line plates are read in the right order.** Not one read swapped
+   the two lines. Of the 5 line-level failures, one is a detector box that
+   covered only the top line; in the other four one line was unreadable
+   (worn, painted or blurred).
+5. **MLFF limits, measured by simulation:** the OCR needs plates **>= 20 px
+   tall** (two-line plates collapse below that). At 100 km/h it needs an
+   exposure of **<= 0.5 ms**: at 1 ms, exact match halves. These are camera
+   requirements, not model settings.
+
+---
+
+## 1. What is evaluated, and how
+
+| Question | Answer |
+|---|---|
+| Which data? | The validation split of the three plate sources from Task 1: 441 images, 467 plates, 461 with a transcription. The split is grouped by video, near-duplicate image and plate number, so no validation plate or photo was seen in training |
+| Which code? | Exactly what would be deployed: [`AnprPipeline`](../anpr/models/pipeline.py) with the default checkpoints (vehicle YOLO11n, plate YOLO11n v2, Fold-CTC OCR) and grammar repair. The evaluation calls the pipeline on whole images, as a camera would |
+| How are predictions matched to labels? | Greedy one-to-one, highest IoU first, a match needs IoU >= 0.5 ([`greedy_match`](../anpr/eval/e2e.py)) |
+| What if a plate is missed? | It counts as an empty read: exact match fails and every character counts as an error. End-to-end numbers therefore include detection misses, as a toll system would feel them |
+| What about MLFF? | No open dataset has plate *text* on gantry-style video. MLFF is covered by (a) detection on held-out highway video (Task 1, section 8.2) and (b) controlled stress tests of the OCR (section 6) |
+
+Two pipeline modes are compared throughout:
+
+* **vehicle-gated** (the Task 2 MLFF design): the plate detector runs only
+  on vehicle crops, plus the whole frame when no vehicle is found at all;
+* **whole-frame added**: the plate detector also runs once on the whole
+  frame; all candidates are merged by NMS. Unless stated, results are for
+  this mode.
+
+## 2. Metrics, and why each one
+
+| Stage | Metric | Definition | Why this metric |
+|---|---|---|---|
+| Detection | **mAP50** | area under the precision-recall curve, a box is correct at IoU >= 0.5, averaged over classes | standard and comparable with published detectors; independent of the confidence threshold, which deployment tunes later |
+| Detection | **mAP50-95** | mAP averaged over IoU 0.50 ... 0.95 | rewards tight boxes, which matter because a clipped box cuts characters off |
+| Detection | **Precision / Recall** at the deployed threshold (0.25) | share of predicted boxes that are right / share of labelled objects found | a missed plate is a lost toll (recall); a false plate is a wrong bill (precision). mAP hides the operating point |
+| OCR | **Exact match** | the whole plate string is right | the only thing a toll system can bill on |
+| OCR | **CER** | edit distance / reference length, over all plates | smooth: shows *how* wrong reads are, which exact match hides |
+| OCR | **Off-by-1 / off-by-2 / 3+** | share of plates at edit distance 1, 2, 3+ | off-by-1 is what multi-frame voting can still rescue; 3+ usually means a wrong crop or a layout failure |
+| OCR | **1-line vs 2-line** | every metric split by layout | the central design risk of Task 2: one model for both layouts |
+| End to end | **Funnel** | labelled -> vehicle found -> plate detected -> read exactly | shows at which stage each plate is lost |
+| End to end | **Precision of format-valid reads** | of all reads that pass the Indian plate format check, the share that match a labelled plate exactly | toll events are only raised for format-valid reads, so this is the "wrong bill" rate |
+
+All OCR metrics are reported after grammar repair (raw numbers are in the
+tables). Slices by source, day/night and plate height are in
+[`docs/assets/task3/e2e`](assets/task3/e2e).
+
+## 3. Quantitative results
+
+### 3.1 Each detector on its own
+
+| Detector | Validation data | mAP50 | mAP50-95 | Precision | Recall |
+|---|---|---|---|---|---|
+| Vehicle, 8 classes | 300 UVH-26 CCTV frames | 0.495 | 0.365 | 0.630 | 0.477 |
+| Plate (v2) | 300 images, plate sources | 0.978 | - | 0.930 | 0.936 |
+| Plate (v2), full cascade | 50 frames of held-out highway video (84 plates) | - | - | - | 0.63 at IoU 0.5, 0.82 at 0.3 |
+
+The vehicle detector is weakest on the rare, toll-critical classes (truck
+AP50 0.36, bus 0.46; car 0.84). Task 2 (section 6.3) covers why: it had
+not converged on the CPU budget.
+
+### 3.2 End to end: where plates are lost
+
+![funnel](assets/task3/funnel.png)
+
+| Mode | Plate found (IoU >= 0.5) | Read exactly | CER | Off by 1 | Format-valid false reads | CPU s / image |
+|---|---|---|---|---|---|---|
+| vehicle-gated | 70.7% | 48.8% | 33.7% | 11.1% | 7 | 0.16 |
+| **whole-frame added** | **98.1%** | **69.0%** | **7.7%** | 15.0% | 7 | 0.19 |
+| whole-frame + containment NMS | 97.4% | 68.5% | 8.2% | 15.0% | **2** | 0.24 |
+
+**Reading the funnel.** In the vehicle-gated mode, 117 of 461 plates sit
+on a vehicle the vehicle detector did not find. These are close-up truck
+and car photos, unlike the CCTV frames it was trained on. Because the
+detector found *some other* vehicle in the frame, the whole-frame fallback
+never ran, and those plates were never looked for. Adding one whole-frame
+plate pass recovers almost all of them.
+
+**Does the fix hurt MLFF?** No. On the held-out highway video
+([`highway_modes.json`](assets/task3/e2e/highway_modes.json)):
+
+| Highway video, 84 plates | Recall @IoU 0.5 | Recall @IoU 0.3 |
+|---|---|---|
+| plate detector on the whole frame only, 512 px | 22.6% | 25.0% |
+| plate detector on the whole frame only, 1280 px | 38.1% | 65.5% |
+| vehicle-gated cascade | 61.9% | 82.1% |
+| **cascade + whole-frame pass** | **64.3%** | **83.3%** |
+
+The table confirms both halves of the Task 2 design. On highway video the
+vehicle crops are essential: whole-frame detection alone finds 23-38% of the
+plates. The extra whole-frame pass adds a little more and costs one plate
+detection per frame (~2 ms INT8 on Orin NX, Task 2 section 7.2). It can be
+switched off per camera if the GPU budget is tight.
+
+### 3.3 OCR results end to end
+
+| | n | Exact | CER | Off by 1 | Off by 2 | Off by 3+ |
+|---|---|---|---|---|---|---|
+| **All plates, end to end** | 461 | **69.0%** | 7.7% | 15.0% | 7.6% | 8.5% |
+| Single-line | 357 | 68.3% | 7.8% | 15.1% | 8.1% | 8.4% |
+| **Two-line** | 104 | **71.2%** | 7.3% | 14.4% | 5.8% | 8.7% |
+| Witvix trucks (day / night) | 70 / 50 | 72.9% / 70.0% | 6.8% / 9.5% | | | |
+| Web, OLX and video frames (Sai Sirisha) | 338 | 67.8% | 7.7% | | | |
+| Plates < 16 px / 16-24 / 24-40 / 40-80 / >= 80 px | 54 / 89 / 90 / 115 / 113 | 64.8 / 74.2 / 64.4 / 62.6 / 77.0% | | | | |
+| *For comparison: OCR on hand-labelled boxes* | 460 | 71.5% | 5.9% | 16.1% | 5.9% | 6.5% |
+
+**What it says.**
+
+* **Detection costs only 2.5 points.** On 36 plates the detector's box
+  turns a correct read into a wrong one, and on 25 plates the detector's box
+  turns a wrong read into a correct one; net -11 plates. Most of the
+  remaining gap to a perfect system is the OCR itself.
+* **Two-line plates hold up.** The Fold-CTC design goal from Task 2 holds
+  end to end: two-line plates are read as well as single-line ones.
+* **Night is barely worse** on the truck images (70.0% vs 72.9%); their
+  flash-lit night shots are sharp. The real problem is blur, not darkness
+  (section 5.3).
+* **Plate height in real data is not the problem it is in MLFF.** Small
+  plates in this validation set are sharp web photos, and the OCR was
+  trained with low-resolution augmentation. Section 6 measures the real
+  resolution limit under controlled conditions.
+* **8 "failures" are wrong labels.** On those plates the model's read is
+  right and the reference breaks the plate format (cluster `label_noise`,
+  section 5). Corrected, end-to-end exact match is 70.7%.
+
+### 3.4 False reads, and the plate-format gate
+
+The detector produced 109 plate boxes that match no labelled plate. Most are
+real but unlabelled plates (second plates on trucks, cars in the background),
+painted text on truck bodies, or one line of a two-line plate boxed on its
+own. **Only 7 of the 109 read as a valid Indian plate**, so the
+format check that gates toll events removes 94% of them. The precision of
+format-valid reads is **98.4%**.
+
+**Containment NMS.** Ordinary NMS keeps a box that covers only one line of
+a two-line plate, because its IoU with the full box is low. Suppressing boxes
+that lie >= 70% inside a stronger box removes 23 false reads and cuts
+format-valid false reads from 7 to 2 (precision 99.5%). It loses 2 correct
+reads where the partial box had won. For billing, fewer wrong bills usually
+outweigh two extra manual reviews. It is an option (`nms_containment=0.7`),
+off by default until multi-frame voting is in place.
+
+## 4. Qualitative: ground truth vs prediction
+
+### 4.1 Wins
+
+![wins](assets/task3/wins.png)
+
+Strong cases cover what the data asks for: a two-line truck plate at night
+with headlight glare, a two-line plate on a decorated truck, a single-line
+truck plate, a video frame, a web photo, and a plate under 20 px tall.
+
+### 4.2 Failures, three per cluster
+
+![failures](assets/task3/failures.png)
+
+What the pictures show, row by row:
+
+* **missed plate** - all three are hand-painted or low-contrast truck plates:
+  exactly the "hand-painted characters" case the brief warns about.
+* **label noise** - the model is right ("DN09D1438" is on the plate); the
+  reference dropped or changed a character.
+* **two-line mapping** - left: the detector boxed only the top line, so the
+  OCR read "AR11" correctly but nothing else. Middle: the detector produced
+  separate boxes for the two lines of a worn plate. Right: an angled
+  single-line plate that the aspect-ratio rule had labelled two-line (Task 1,
+  Finding 1), read wrong at the start. No read swapped the lines.
+* **edge truncation** - the detector's box is narrower than the plate and
+  cuts off the last or first characters.
+* **confusable chars** - Q read as O on clear plates: Q is one of the rarest
+  characters in the training data.
+* **same-class swap** - 9 for 4, 4 for 1 on worn, dirty or stylised truck
+  plates.
+* **multi error** - decorated, painted, or very blurred plates.
+
+## 5. Failure clustering
+
+### 5.1 Method
+
+[`anpr/eval/failures.py`](../anpr/eval/failures.py) describes each of the
+143 failed plates on two independent axes, using measurements only:
+
+* **What went wrong: one cluster per plate.** The first rule that holds, in
+  pipeline order (a missed plate is a detection failure, whatever else is
+  true of it). The rules use the box overlap, the character-level edit script
+  between read and reference, and the plate grammar.
+* **Under which conditions: flags.** Small (< 24 px), blurred (sharpness, the
+  variance of the Laplacian, in the lowest 20% of validation plates) and
+  night/glare (night image or >= 5% saturated pixels).
+
+Each failure is also attributed to a **stage**. *Detection* means no box
+with IoU >= 0.5. *Crop* means the OCR reads the hand-labelled box correctly
+but not the detector's box. *OCR* means the OCR fails on the hand-labelled
+box too.
+
+### 5.2 The clusters
+
+| Cluster | Rule | Plates | Share of failures | Exact-match headroom | Stage: detection / crop / OCR |
+|---|---|---|---|---|---|
+| missed_plate | no box overlaps the plate (IoU < 0.3) | 8 | 5.6% | 1.7 pt | 8 / 0 / 0 |
+| loose_box | best overlap 0.3-0.5 | 0 | 0% | - | - |
+| label_noise | the reference breaks the plate grammar, the read does not | 8 | 5.6% | 1.7 pt | 0 / 0 / 8 |
+| two_line_mapping | lines swapped, one line dropped, or one line wrong while the other is right | 5 | 3.5% | 1.1 pt | 0 / 1 / 4 |
+| edge_truncation | only the first / last characters missing | 4 | 2.8% | 0.9 pt | 0 / 3 / 1 |
+| repeated_char_collapse | a doubled character read once ("11" -> "1") | 2 | 1.4% | 0.4 pt | 0 / 1 / 1 |
+| confusable_chars | only letter/digit look-alike swaps (0/O/D/Q, 8/B, 1/I, 5/S, 2/Z, 6/G, 7/T, 4/A) | 6 | 4.2% | 1.3 pt | 0 / 1 / 5 |
+| **same_class_swap** | 1-2 swaps of digit for digit or letter for letter | **51** | **35.7%** | **11.1 pt** | 0 / 15 / 36 |
+| **multi_error** | anything else (3+ mixed errors) | **59** | **41.3%** | **12.8 pt** | 0 / 12 / 47 |
+
+*Headroom* = how much end-to-end exact match would rise if that cluster
+were fixed completely. Full table:
+[`clusters.csv`](assets/task3/failures/clusters.csv); every failure with its
+cluster: [`failures.csv`](assets/task3/failures/failures.csv).
+
+**Line-level two-line errors:** 4 "one line garbled", 1 "line dropped",
+**0 line swaps**. Fold-CTC never read the bottom line first.
+
+### 5.3 Which conditions actually cause failures
+
+![conditions](assets/task3/conditions.png)
+
+* **Blur is the condition that matters:** 48% of blurred plates fail versus
+  27% of the rest. Among the two big clusters, 19 of 51 same-class swaps and
+  17 of 59 multi-error reads are on blurred plates.
+* **A wrong reference always "fails"** (12 of 12): every metric here is a
+  floor, because label noise is counted against the model.
+* **Small, night and two-line plates are *not* worse in this data**
+  (29-30% vs 31-32%). They were covered by augmentation and by the
+  two-row design. Section 6 shows where small size *does* break the OCR.
+
+### 5.4 Which characters go wrong
+
+![char confusions](assets/task3/char_confusions.png)
+
+Over the 135 detected failures: 195 substitutions, 54 lost characters and
+19 extra characters ([`char_confusions.csv`](assets/task3/failures/char_confusions.csv)).
+
+* **The single most common error is a lost "1"** (15 times). It happens
+  mostly in "11" pairs or next to wide digits ("5514" -> "554"). CTC needs a
+  blank step between two equal characters, and a narrow "1" gets few of the
+  36 columns.
+* **Digit-for-digit swaps dominate** (83 of 195 substitutions: 6->8, 5->9,
+  5->6, 5->7, 3->5), then letter-for-letter (74). These are the stroke
+  patterns of worn or stylised digits, and the grammar cannot catch them.
+* **Classic look-alikes are only 16%** of substitutions (32 of 195), led by
+  Q->O. Grammar repair already fixes the letter-digit ones in places where
+  the format decides; Q vs O are both letters, so it cannot.
+
+## 6. Stress tests for MLFF conditions
+
+The validation data has few tiny, motion-blurred, angled or occluded
+plates. [`anpr/eval/stress.py`](../anpr/eval/stress.py) therefore takes the
+228 validation plates that are clean (>= 40 px tall) and degrades them one
+condition at a time, at increasing strength, then scores the same OCR.
+
+![stress](assets/task3/stress.png)
+
+| Condition | Still fine | Breaks | Implication |
+|---|---|---|---|
+| **Resolution** | >= 24 px tall: 65% (vs 71% clean) | 16 px: 44%; 12 px (a typical MLFF car plate): 28%. Two-line plates: 22% at 16 px, 3% at 12 px | **Plates must be >= 20 px tall** at the sensor. On a 1080p MLFF camera that means more pixels per lane (a narrower field of view, or 4K) |
+| **Motion blur** (100 km/h) | 3% of plate width (0.5 ms exposure): 68% | 6% (1.1 ms): 34%; 11% (2 ms): 0% | **Exposure <= 0.5 ms**, i.e. a global-shutter camera with IR flash; the OCR's blur augmentation is also too weak |
+| **View angle** (yaw) | up to 30 degrees: 58-70% | 45 degrees: 16% | side-lane cameras must keep plates within ~30 degrees |
+| **Occlusion** (from the left) | up to 10% of width hidden: 70% | 20%: 27%; 30%: 3% | the state code is on the left, so an occluded left edge breaks the read; multi-frame voting across a track is the defence |
+
+Two-line plates tolerate blur and occlusion *better* than single-line ones
+(their characters are wider and a left-side occlusion hides fewer of them),
+but they collapse first when resolution drops: each line is only half the
+plate height.
+
+## 7. Fixes, prioritised
+
+| # | Failure mode (evidence) | Data-centric fix | Architectural fix | How to verify |
+|---|---|---|---|---|
+| 1 | **Vehicle gate drops plates** when the vehicle detector misses the vehicle (117 plates, 3.2) | close-up vehicle images in the vehicle detector's training data | **done**: whole-frame plate pass (`whole_frame=True`): 49% -> 69% exact, no cost on highway | funnel, 3.2 |
+| 2 | **Same-class swaps and blur** (51 + 59 plates; blur doubles the failure rate, 5.3) | more real plates of worn / stylised truck fonts; stronger motion-blur augmentation (the current one is weaker than 1 ms at 100 km/h, section 6) | **multi-frame voting per vehicle track** - character-wise majority over 3-5 reads, weighted by OCR confidence; 15% of plates are off by one character | e2e on video sequences; off-by-1 share should fall |
+| 3 | **Lost "1" in doubled characters** (15 deletions, 5.4) | synthetic plates rich in "11", "111", "1" next to wide digits | wider OCR input (48x192 -> 48 CTC steps per row) so a narrow "1" and its blank get more columns | char confusion table: "1 -> missing" count |
+| 4 | **Partial plate boxes** - one line of a two-line plate, a narrow box that cuts characters (5 two-line + 4 truncation failures, 23 partial false reads) | train the plate detector with labels that always cover the whole plate; add hard examples of two-line plates | containment NMS (**done**, optional: format-valid false reads 7 -> 2); pad detected boxes a little more before the OCR (training already jitters boxes outward by up to 10%) | clusters `two_line_mapping`, `edge_truncation` |
+| 5 | **Hand-painted plates missed** (all 3 missed-plate examples) | collect painted truck / auto plates; the synthetic `painted` style exists (Task 2, 4.1.1) and can be used for the *detector* | - | detector recall on a painted-plate slice |
+| 6 | **Rare characters** (Q -> O is the top look-alike) | class-balanced synthetic characters (Q, X, Z, V) | a "Q vs O" check by position is not possible (both are letters), so it needs data | Q recall in the confusion table |
+| 7 | **Label noise** (8 plates where the model is right; 71 invalid labels in Task 1) | send the review queue from Task 1 for correction; report metrics on corrected labels | - | exact match on corrected labels (70.7% today) |
+| 8 | **MLFF resolution and blur limits** (section 6) | - | camera spec: plate >= 20 px, exposure <= 0.5 ms, IR flash; plate detector at higher input size for distant vehicles | stress curves; highway recall by plate height |
+
+**Recommended order:** 2 (multi-frame voting) has the largest headroom
+(off-by-1 alone is 15% of plates) and needs no new data. 3 and 4 are cheap
+code and training changes. 5 and 6 need data, and 8 needs the camera to
+be specified with the numbers above.
+
+## 8. Limits of this evaluation
+
+* **No end-to-end MLFF text.** The highway video has plate boxes but no
+  text, so MLFF OCR is measured only by simulation (section 6). Simulation
+  isolates causes but is not real footage.
+* **Small validation slices.** Night (50 plates), two-wheeler (6) and
+  DataCluster (3) results have wide confidence intervals; a difference of
+  5 points on 100 plates is within noise.
+* **References contain errors.** At least 8 failures are label errors, so
+  every OCR number is a slight underestimate.
+* **One frame per vehicle.** Without tracking, every plate gets one read;
+  a deployed system gets several and votes.
+
+## 9. Reproducing
+
+```bash
+python -m anpr.eval.e2e --no-whole-frame --out reports/e2e/gated    # vehicle-gated cascade
+python -m anpr.eval.e2e --out reports/e2e/whole                      # + whole-frame plate pass (default)
+python -m anpr.eval.e2e --nms-containment 0.7 --out reports/e2e/whole_contain
+python -m anpr.eval.failures --e2e reports/e2e/whole --out reports/failures
+python -m anpr.eval.stress --out reports/stress
+python -m anpr.eval.plate_eval --checkpoint v2=checkpoints/plate_yolo11n_512_v2_best.pt --out reports/plate_eval
+python scripts/make_task3_figures.py                                  # all figures in docs/assets/task3
+```
+
+About 10 minutes on a 2-core CPU. Code:
+[`anpr/eval/e2e.py`](../anpr/eval/e2e.py) (end-to-end runner and matching),
+[`anpr/eval/failures.py`](../anpr/eval/failures.py) (clustering),
+[`anpr/eval/stress.py`](../anpr/eval/stress.py) (stress tests),
+[`anpr/eval/metrics.py`](../anpr/eval/metrics.py) (exact match, CER, edit
+script), tested in [`tests/test_eval_task3.py`](../tests/test_eval_task3.py).

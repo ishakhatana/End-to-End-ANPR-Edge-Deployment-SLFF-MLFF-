@@ -9,7 +9,7 @@ Free Flow tolling.
 |---|---|---|
 | 1. Dataset sourcing & data analysis (EDA, Docker) | **done** | [`docs/task1_data_analysis.md`](docs/task1_data_analysis.md) |
 | 2. Model selection, training & edge optimisation (Orin NX) | **done** (CPU-scoped training) | [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md) |
-| 3. Evaluation, error clustering, qualitative analysis | planned | - |
+| 3. Evaluation, error clustering, qualitative analysis | **done** | [`docs/task3_evaluation.md`](docs/task3_evaluation.md) |
 | 4. Code quality (modules, PEP 8, typing, pytest, CI) | ongoing | this README |
 
 ## Quick start (zero local setup)
@@ -157,6 +157,52 @@ detector: `plate_yolo11n_512_v2_best.pt`). They were trained on
 non-commercial data and are for evaluation only. Logs, curves and
 evaluation tables are in [`docs/assets/task2`](docs/assets/task2).
 
+## Evaluation (Task 3)
+
+Full write-up: [`docs/task3_evaluation.md`](docs/task3_evaluation.md).
+
+The deployed pipeline (vehicle -> plate -> OCR -> grammar repair) was run on
+the **461 labelled validation plates** (441 images, grouped split, never seen
+in training). A missed plate counts as a wrong read.
+
+| | Result |
+|---|---|
+| Plates read **exactly**, end to end | **69.0%**, CER 7.7%; off by 1 / 2 / 3+: 15.0 / 7.6 / 8.5% |
+| 1-line vs 2-line | **68.3% vs 71.2%** - no line was ever read in the wrong order |
+| Plates found by the detector | 98.1% |
+| Precision of format-valid reads (what a toll system would bill) | **98.4%** (99.5% with containment NMS) |
+| Same OCR on hand-labelled boxes | 71.5% - detection costs only 2.5 points |
+
+![where plates are lost](docs/assets/task3/funnel.png)
+
+What the evaluation found and changed:
+
+* **A design fix, measured.** The MLFF design looked for plates only inside
+  detected vehicles. On close-up images the vehicle detector misses a quarter
+  of the vehicles, and their plates were lost (49% exact). One extra
+  whole-frame plate pass recovers them (**69%**) and does not hurt highway
+  video (recall 62% -> 64%). It is now the pipeline default.
+* **Failure clusters** (143 failures, each assigned by measured rules): digit-for-digit /
+  letter-for-letter swaps the grammar cannot catch (36%), multi-character
+  errors on worn, painted or blurred plates (41%), wrong reference labels (6%),
+  missed hand-painted plates (6%), two-line line errors (3.5%),
+  look-alikes such as Q/O (4%). **Blur doubles the failure rate**
+  (48% vs 27%); night and small plates do not raise it in this data.
+* **MLFF limits, by simulation:** the OCR needs plates **>= 20 px** tall
+  (two-line plates collapse below that) and an exposure of **<= 0.5 ms** at
+  100 km/h - camera requirements, not model settings.
+* **Top fixes:** multi-frame voting per vehicle track (15% of plates are off
+  by one character), stronger motion-blur augmentation, a wider OCR input for
+  the narrow "1", boxes that always cover the whole plate, and real
+  painted / two-wheeler plates.
+
+![failures by cluster](docs/assets/task3/failures.png)
+
+```bash
+python -m anpr.eval.e2e --out reports/e2e/whole      # end-to-end, ~3 min on CPU
+python -m anpr.eval.failures && python -m anpr.eval.stress && python scripts/make_task3_figures.py
+```
+
 ## Repository layout
 
 ```
@@ -173,9 +219,10 @@ anpr/
   eda/                  # tables, anomaly rules, stats, plots, galleries, HTML report
   models/               # Task 2: Fold-CTC OCR, charset/CTC codec, cascade pipeline, ONNX export
   train/                # Task 2: YOLO export, OCR crop cache, augmentation, synthetic plates, trainers
-  eval/                 # metrics (exact match, CER, edit-distance buckets); Task 3 evaluation
+  eval/                 # Task 3: metrics (exact match, CER, edit script), end-to-end runner (e2e.py),
+                        #   failure clustering (failures.py), MLFF stress tests (stress.py), detector checks
 configs/                # YAML configs for every training run
-scripts/                # train_all.sh, collect_task2_results.py
+scripts/                # train_all.sh, result collection, figure scripts for Tasks 1-3
 checkpoints/            # trained weights (small; evaluation use only)
 docker/                 # Dockerfile + entrypoint (eda | test | lint)
 data_audits/            # human audit labels (committed, small)
@@ -186,7 +233,7 @@ tests/                  # pytest; synthetic fixtures in each source's native for
 ## Engineering standards
 
 * PEP 8 via **black** + **ruff** (pycodestyle, pyflakes, isort, bugbear, pydocstyle, pylint rules); type hints and docstrings on all public functions.
-* **pytest** covers parsers (against synthetic files in each native format, including planted anomalies), plate grammar and repair, layout resolution, split determinism and leakage grouping, anomaly rules, and an end-to-end EDA run. On the model side it covers OCR output shapes, a tiny-batch overfit check, the CTC codec, the metrics, augmentation and synthetic data, YOLO export, ONNX parity and a smoke test of the cascade.
+* **pytest** covers parsers (against synthetic files in each native format, including planted anomalies), plate grammar and repair, layout resolution, split determinism and leakage grouping, anomaly rules, and an end-to-end EDA run. On the model side it covers OCR output shapes, a tiny-batch overfit check, the CTC codec, the metrics, augmentation and synthetic data, YOLO export, ONNX parity and a smoke test of the cascade. For Task 3 it covers prediction-to-label matching, the edit script, every failure-cluster rule, NMS and the stress transforms.
 * GitHub Actions runs lint, tests and the Docker build on every push.
 * **AI-assisted code accountability:** code was written with an AI assistant and reviewed line by line. Each heuristic and threshold carries its reasoning next to it in the code. Every parser was checked against the real files, not just the dataset cards; that check caught two documentation-vs-data mismatches, described in the Task 1 doc.
 

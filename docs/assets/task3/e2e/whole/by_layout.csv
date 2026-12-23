@@ -1,0 +1,3 @@
+layout,n,detected,exact,cer,off_by_1,off_by_2,off_by_3plus
+single_line,357,0.98,0.683,0.078,0.151,0.081,0.084
+two_line,104,0.99,0.712,0.073,0.144,0.058,0.087

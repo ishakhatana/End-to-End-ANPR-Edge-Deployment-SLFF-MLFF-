@@ -1,0 +1,252 @@
+[
+ {
+  "test": "resolution",
+  "level": 48,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.711,
+  "cer": 0.076,
+  "exact_two_line": 0.714,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 32,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.671,
+  "cer": 0.082,
+  "exact_two_line": 0.626,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 24,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.654,
+  "cer": 0.095,
+  "exact_two_line": 0.582,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 20,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.61,
+  "cer": 0.118,
+  "exact_two_line": 0.527,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 16,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.443,
+  "cer": 0.187,
+  "exact_two_line": 0.22,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 12,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.281,
+  "cer": 0.307,
+  "exact_two_line": 0.033,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 10,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.211,
+  "cer": 0.408,
+  "exact_two_line": 0.011,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "resolution",
+  "level": 8,
+  "unit": "plate height (px)",
+  "n": 228,
+  "exact": 0.039,
+  "cer": 0.589,
+  "exact_two_line": 0.0,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "motion_blur",
+  "level": 0,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.715,
+  "cer": 0.07,
+  "exact_two_line": 0.725,
+  "exposure_ms_at_100kmh": 0.0
+ },
+ {
+  "test": "motion_blur",
+  "level": 3,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.675,
+  "cer": 0.087,
+  "exact_two_line": 0.703,
+  "exposure_ms_at_100kmh": 0.5
+ },
+ {
+  "test": "motion_blur",
+  "level": 6,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.342,
+  "cer": 0.215,
+  "exact_two_line": 0.527,
+  "exposure_ms_at_100kmh": 1.1
+ },
+ {
+  "test": "motion_blur",
+  "level": 11,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.004,
+  "cer": 0.546,
+  "exact_two_line": 0.011,
+  "exposure_ms_at_100kmh": 2.0
+ },
+ {
+  "test": "motion_blur",
+  "level": 17,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.0,
+  "cer": 0.719,
+  "exact_two_line": 0.0,
+  "exposure_ms_at_100kmh": 3.0
+ },
+ {
+  "test": "motion_blur",
+  "level": 22,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.0,
+  "cer": 0.751,
+  "exact_two_line": 0.0,
+  "exposure_ms_at_100kmh": 3.9
+ },
+ {
+  "test": "motion_blur",
+  "level": 33,
+  "unit": "blur length (% of plate width)",
+  "n": 228,
+  "exact": 0.0,
+  "cer": 0.832,
+  "exact_two_line": 0.0,
+  "exposure_ms_at_100kmh": 5.9
+ },
+ {
+  "test": "yaw",
+  "level": 0,
+  "unit": "view angle (degrees)",
+  "n": 228,
+  "exact": 0.715,
+  "cer": 0.07,
+  "exact_two_line": 0.725,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "yaw",
+  "level": 15,
+  "unit": "view angle (degrees)",
+  "n": 228,
+  "exact": 0.697,
+  "cer": 0.077,
+  "exact_two_line": 0.681,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "yaw",
+  "level": 30,
+  "unit": "view angle (degrees)",
+  "n": 228,
+  "exact": 0.579,
+  "cer": 0.107,
+  "exact_two_line": 0.593,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "yaw",
+  "level": 45,
+  "unit": "view angle (degrees)",
+  "n": 228,
+  "exact": 0.158,
+  "cer": 0.254,
+  "exact_two_line": 0.319,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "yaw",
+  "level": 60,
+  "unit": "view angle (degrees)",
+  "n": 228,
+  "exact": 0.0,
+  "cer": 0.64,
+  "exact_two_line": 0.0,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "occlusion",
+  "level": 0,
+  "unit": "plate width hidden (%)",
+  "n": 228,
+  "exact": 0.715,
+  "cer": 0.07,
+  "exact_two_line": 0.725,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "occlusion",
+  "level": 5,
+  "unit": "plate width hidden (%)",
+  "n": 228,
+  "exact": 0.711,
+  "cer": 0.07,
+  "exact_two_line": 0.725,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "occlusion",
+  "level": 10,
+  "unit": "plate width hidden (%)",
+  "n": 228,
+  "exact": 0.697,
+  "cer": 0.075,
+  "exact_two_line": 0.725,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "occlusion",
+  "level": 20,
+  "unit": "plate width hidden (%)",
+  "n": 228,
+  "exact": 0.272,
+  "cer": 0.196,
+  "exact_two_line": 0.615,
+  "exposure_ms_at_100kmh": NaN
+ },
+ {
+  "test": "occlusion",
+  "level": 30,
+  "unit": "plate width hidden (%)",
+  "n": 228,
+  "exact": 0.026,
+  "cer": 0.305,
+  "exact_two_line": 0.066,
+  "exposure_ms_at_100kmh": NaN
+ }
+]

@@ -1,0 +1,6 @@
+condition,plates_with,failure_rate_with,failure_rate_without
+small (<24 px),143,0.294,0.318
+blurred (lowest 20%),92,0.478,0.268
+night or glare,108,0.296,0.314
+two-line,104,0.288,0.317
+reference breaks grammar,12,1.0,0.292

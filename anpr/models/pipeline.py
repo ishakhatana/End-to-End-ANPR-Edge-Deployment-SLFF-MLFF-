@@ -12,9 +12,14 @@ Stage contracts:
    frame** (EDA: MLFF plates are ~12-20 px tall at 1080p - downscaling first
    would destroy them), padded by ``vehicle_pad``.
 3. **Plate detector** on each vehicle crop. If the frame has no vehicle
-   detections (near-field SLFF framing, or a missed vehicle), the plate
-   detector also runs on the whole frame so a plate is never lost to a
-   vehicle-stage miss.
+   detections, the plate detector also runs on the whole frame. With
+   ``whole_frame=True`` (the default, chosen in the Task 3 evaluation) it
+   *always* runs on the whole frame as well, so a plate is not lost when the
+   vehicle detector finds some other vehicle but not this one: +20 points of
+   end-to-end exact match on near-field images, and +2 points of recall on
+   highway video. Candidates from all crops are merged by NMS, because
+   overlapping vehicle boxes (a car in front of a truck) would otherwise read
+   the same plate twice.
 4. **OCR** on each plate crop; per-plate confidence = mean of the per-step max
    probability over emitted (non-blank) steps.
 5. **Grammar repair** of 0/O, 8/B, ... confusions; both raw and repaired text
@@ -92,6 +97,9 @@ class AnprPipeline:
         vehicle_pad: float = 0.05,
         plate_margin: float = 0.05,
         device: str = "cpu",
+        whole_frame: bool = True,
+        nms_iou: float = 0.5,
+        nms_containment: float | None = None,
     ) -> None:
         from ultralytics import YOLO
 
@@ -102,6 +110,7 @@ class AnprPipeline:
         self.vehicle_conf, self.plate_conf = vehicle_conf, plate_conf
         self.vehicle_pad, self.plate_margin = vehicle_pad, plate_margin
         self.device = device
+        self.whole_frame, self.nms_iou, self.nms_containment = whole_frame, nms_iou, nms_containment
 
     def _detect(self, model, image: np.ndarray, imgsz: int, conf: float) -> list[tuple[BBox, int, float]]:
         res = model.predict(image, imgsz=imgsz, conf=conf, device=self.device, verbose=False)[0]
@@ -148,12 +157,65 @@ class AnprPipeline:
         """Run the cascade on one BGR frame."""
         vehicles = self._detect(self.vehicle_model, frame, self.vehicle_imgsz, self.vehicle_conf)
         names = self.vehicle_model.names
-        out = [
-            VehicleRead(b, names[c], s, self._read(frame, self._plates_in(frame, b))) for b, c, s in vehicles
-        ]
-        if not vehicles:
-            out.append(VehicleRead(None, "unknown", 0.0, self._read(frame, self._plates_in(frame, None))))
+        cands: list[tuple[BBox, float]] = []
+        for b, _, _ in vehicles:
+            cands += self._plates_in(frame, b)
+        if self.whole_frame or not vehicles:
+            cands += self._plates_in(frame, None)
+        h, w = frame.shape[:2]
+        cands = [(c, s) for b, s in cands if (c := clip_box(b, w, h)).width >= 2 and c.height >= 2]
+        kept = nms(cands, self.nms_iou, self.nms_containment)
+        # Each plate goes to the smallest vehicle that contains its centre, else to the "no vehicle" bucket.
+        owner = [owning_vehicle(p, [v[0] for v in vehicles]) for p, _ in kept]
+        out = [VehicleRead(b, names[c], s) for b, c, s in vehicles]
+        orphan = VehicleRead(None, "unknown", 0.0)
+        reads = self._read(frame, kept)
+        for read, k in zip(reads, owner, strict=True):
+            (out[k] if k is not None else orphan).plates.append(read)
+        if orphan.plates or not vehicles:
+            out.append(orphan)
         return out
+
+
+def clip_box(box: BBox, width: int, height: int) -> BBox:
+    """Clip a box to the image."""
+    return BBox(
+        min(max(box.x_min, 0.0), width),
+        min(max(box.y_min, 0.0), height),
+        min(max(box.x_max, 0.0), width),
+        min(max(box.y_max, 0.0), height),
+    )
+
+
+def containment(a: BBox, b: BBox) -> float:
+    """Share of the smaller box's area that lies inside the other box."""
+    ix = max(0.0, min(a.x_max, b.x_max) - max(a.x_min, b.x_min))
+    iy = max(0.0, min(a.y_max, b.y_max) - max(a.y_min, b.y_min))
+    return ix * iy / max(min(a.area, b.area), 1e-9)
+
+
+def nms(
+    cands: list[tuple[BBox, float]], iou: float, contain: float | None = None
+) -> list[tuple[BBox, float]]:
+    """Greedy non-maximum suppression over ``(box, score)`` pairs, highest score first.
+
+    With ``contain`` set, a box is also suppressed when that share of the
+    smaller of the two boxes lies inside an already kept box - this removes
+    the partial boxes (one line of a two-line plate, half a plate) that
+    plain IoU-NMS keeps because their IoU with the full box is low.
+    """
+    kept: list[tuple[BBox, float]] = []
+    for box, s in sorted(cands, key=lambda c: -c[1]):
+        if all(box.iou(k) < iou and (contain is None or containment(box, k) < contain) for k, _ in kept):
+            kept.append((box, s))
+    return kept
+
+
+def owning_vehicle(plate: BBox, vehicles: list[BBox]) -> int | None:
+    """Index of the smallest vehicle box containing the plate centre (``None`` if none)."""
+    cx, cy = plate.center
+    inside = [i for i, v in enumerate(vehicles) if v.contains_point(cx, cy)]
+    return min(inside, key=lambda i: vehicles[i].area) if inside else None
 
 
 def load_image(path: Path) -> np.ndarray:

@@ -1,0 +1,4 @@
+source,n,detected,exact,cer,off_by_1,off_by_2,off_by_3plus
+datacluster_plates,3,1.0,1.0,0.0,0.0,0.0,0.0
+saisirishan_plates,338,0.991,0.678,0.077,0.148,0.08,0.095
+witvix_trucks,120,0.958,0.717,0.079,0.158,0.067,0.058

@@ -74,3 +74,35 @@ def score_by(
         preds.append(p)
         refs.append(r)
     return {g: score(p, r) for g, (p, r) in sorted(buckets.items())}
+
+
+def edit_ops(pred: str, ref: str) -> list[tuple[str, str, str]]:
+    """Minimal edit script turning ``ref`` into ``pred``.
+
+    Returns ``(op, ref_char, pred_char)`` triples with ``op`` in
+    ``match`` / ``sub`` / ``del`` (a reference character the prediction
+    lost) / ``ins`` (an extra predicted character). Ties prefer substitutions,
+    so a same-length misread is reported as character swaps.
+    """
+    n, m = len(ref), len(pred)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (ref[i - 1] != pred[j - 1]))
+    ops: list[tuple[str, str, str]] = []
+    i, j = n, m
+    while i > 0 or j > 0:
+        if i > 0 and j > 0 and d[i][j] == d[i - 1][j - 1] + (ref[i - 1] != pred[j - 1]):
+            ops.append(("match" if ref[i - 1] == pred[j - 1] else "sub", ref[i - 1], pred[j - 1]))
+            i, j = i - 1, j - 1
+        elif i > 0 and d[i][j] == d[i - 1][j] + 1:
+            ops.append(("del", ref[i - 1], ""))
+            i -= 1
+        else:
+            ops.append(("ins", "", pred[j - 1]))
+            j -= 1
+    return ops[::-1]

@@ -10,7 +10,7 @@ Free Flow tolling.
 | 1. Dataset sourcing & data analysis (EDA, Docker) | **done** | [`docs/task1_data_analysis.md`](docs/task1_data_analysis.md) |
 | 2. Model selection, training & edge optimisation (Orin NX) | **done** (CPU-scoped training) | [`docs/task2_model_and_edge.md`](docs/task2_model_and_edge.md) |
 | 3. Evaluation, error clustering, qualitative analysis | **done** | [`docs/task3_evaluation.md`](docs/task3_evaluation.md) |
-| 4. Code quality (modules, PEP 8, typing, pytest, CI) | ongoing | this README |
+| 4. Code quality (modules, PEP 8, typing, pytest, CI) | **done** | [`docs/task4_code_quality.md`](docs/task4_code_quality.md) |
 
 ## Quick start (zero local setup)
 
@@ -225,17 +225,36 @@ configs/                # YAML configs for every training run
 scripts/                # train_all.sh, result collection, figure scripts for Tasks 1-3
 checkpoints/            # trained weights (small; evaluation use only)
 docker/                 # Dockerfile + entrypoint (eda | test | lint)
+.pre-commit-config.yaml # ruff, black, mypy + hygiene hooks on every commit
 data_audits/            # human audit labels (committed, small)
 docs/                   # technical reports + committed EDA charts
 tests/                  # pytest; synthetic fixtures in each source's native format
 ```
 
-## Engineering standards
+## Engineering standards (Task 4)
 
-* PEP 8 via **black** + **ruff** (pycodestyle, pyflakes, isort, bugbear, pydocstyle, pylint rules); type hints and docstrings on all public functions.
-* **pytest** covers parsers (against synthetic files in each native format, including planted anomalies), plate grammar and repair, layout resolution, split determinism and leakage grouping, anomaly rules, and an end-to-end EDA run. On the model side it covers OCR output shapes, a tiny-batch overfit check, the CTC codec, the metrics, augmentation and synthetic data, YOLO export, ONNX parity and a smoke test of the cascade. For Task 3 it covers prediction-to-label matching, the edit script, every failure-cluster rule, NMS and the stress transforms.
-* GitHub Actions runs lint, tests and the Docker build on every push.
-* **AI-assisted code accountability:** code was written with an AI assistant and reviewed line by line. Each heuristic and threshold carries its reasoning next to it in the code. Every parser was checked against the real files, not just the dataset cards; that check caught two documentation-vs-data mismatches, described in the Task 1 doc.
+Full write-up: [`docs/task4_code_quality.md`](docs/task4_code_quality.md).
+
+| Gate | Result | Command |
+|---|---|---|
+| Formatting + lint: **black** + **ruff** (pycodestyle, pyflakes, isort, bugbear, pyupgrade, naming, docstrings, simplify, pylint rules, annotations) | 0 findings | `make lint` |
+| Static types: **mypy** on `anpr/`, `scripts/`, `tests/` | 0 errors | `make typecheck` |
+| **pylint** on `anpr/` and `scripts/` | **10.00 / 10** | `make pylint` |
+| **pytest**: 129 tests, offline, ~40 s on CPU | **85% coverage** (CI fails under 80%) | `make cov` |
+| Architecture: layers may not import upwards; `data/` + `eda/` import without torch | enforced by tests | `pytest tests/test_architecture.py` |
+| All of the above | | **`make check`** |
+
+* **Layers:** `data` -> `eda`; `data` -> `models` -> `train`; everything -> `eval`. One schema in the
+  middle, so the EDA, trainers and evaluation never see a source format.
+* **Tests** cover every parser (on synthetic files in each source's real format, with planted
+  anomalies), the plate grammar and repair, all metrics and failure-cluster rules, OCR and ONNX
+  inference shapes, the cascade, and smoke runs of both trainers and the evaluation CLIs.
+* **Automation:** GitHub Actions runs every gate plus a Docker build and test on each push;
+  pre-commit runs ruff, black and mypy on each commit.
+* **AI-assisted code accountability:** written with an AI assistant; every change was run on real
+  data, inspected, tested, linted and type-checked. The doc logs 15 defects this process caught,
+  from a dataset whose documentation disagreed with its files to a learning-rate override that YAML
+  silently parsed as text.
 
 ## Licence
 

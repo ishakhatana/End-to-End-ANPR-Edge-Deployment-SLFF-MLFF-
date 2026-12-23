@@ -59,7 +59,7 @@ def export_ocr(model: FoldCTCRecognizer, out: Path, opset: int = 17) -> dict[str
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
         model,
-        dummy,
+        (dummy,),
         str(out),
         input_names=["input"],
         output_names=["log_probs"],

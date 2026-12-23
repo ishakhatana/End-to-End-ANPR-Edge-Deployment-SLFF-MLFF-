@@ -169,7 +169,7 @@ def glare_fraction(img_bgr: np.ndarray) -> float:
     return float((v >= 250).mean())
 
 
-def assign_cluster(row: pd.Series, blur_threshold: float) -> str:
+def assign_cluster(row: pd.Series) -> str:
     """Primary failure cluster of one non-exact plate: the first rule that holds (module docstring)."""
     pred, ref = str(row.read or ""), str(row.ref)
     rules = (
@@ -275,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     blur_threshold = float(df.sharpness.quantile(BLUR_QUANTILE))
     df = add_condition_flags(df, blur_threshold)
     fails = df[~df.exact].copy()
-    fails["cluster"] = [assign_cluster(r, blur_threshold) for r in fails.itertuples()]
+    fails["cluster"] = [assign_cluster(r) for r in fails.itertuples()]
     fails["two_line_error"] = [
         two_line_error(str(r.read), str(r.ref)) if r.layout == "two_line" else None
         for r in fails.itertuples()

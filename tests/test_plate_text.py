@@ -58,7 +58,7 @@ def test_char_class_pattern():
 
 
 def test_confusable_groups():
-    assert "O" in confusable_group("0")
+    assert confusable_group("0") == frozenset("0ODQ")
     assert confusable_group("8") == frozenset("8B")
     assert confusable_group("K") is None
 

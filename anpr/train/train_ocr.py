@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 import torch
 from torch import nn
-from torch.utils.data import ConcatDataset, DataLoader, WeightedRandomSampler
+from torch.utils.data import ConcatDataset, DataLoader, Dataset, Sampler, WeightedRandomSampler
 
 from anpr.data.plate_text import repair
 from anpr.data.registry import load_all
@@ -55,13 +55,16 @@ from anpr.train.utils import (
 logger = logging.getLogger("anpr.train.ocr")
 
 
-def _worker_init(worker_id: int) -> None:
+def _worker_init(_worker_id: int) -> None:
     """Give each DataLoader worker its own augmentation stream."""
     info = torch.utils.data.get_worker_info()
+    if info is None:  # called outside a worker process
+        return
     datasets = info.dataset.datasets if isinstance(info.dataset, ConcatDataset) else [info.dataset]
     for i, ds in enumerate(datasets):
-        if getattr(ds, "augment", None) is not None:
-            ds.augment.rng = np.random.default_rng([info.seed % (2**32), i])
+        augment = getattr(ds, "augment", None)
+        if augment is not None:
+            augment.rng = np.random.default_rng([info.seed % (2**32), i])
 
 
 def postprocess(text: str) -> str:
@@ -71,7 +74,9 @@ def postprocess(text: str) -> str:
 
 
 @torch.no_grad()
-def evaluate(model: nn.Module, loader: DataLoader, device: torch.device, ctc: nn.CTCLoss) -> dict[str, Any]:
+def evaluate(
+    model: FoldCTCRecognizer, loader: DataLoader, device: torch.device, ctc: nn.CTCLoss
+) -> dict[str, Any]:
     """Compute validation loss and OCR metrics (raw and after grammar repair) by layout/source."""
     model.eval()
     preds, refs, layouts, sources, losses = [], [], [], [], []
@@ -165,7 +170,9 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
 
     def make_loader(with_synth: bool) -> DataLoader:
         real_sampler = layout_balanced_sampler(train_rows, cfg.get("two_line_boost", 2.0), cfg["seed"])
-        if not with_synth:
+        ds: Dataset
+        sampler: Sampler
+        if not with_synth or synth_ds is None:
             ds, sampler = real_ds, real_sampler
         else:
             ds = ConcatDataset([real_ds, synth_ds])
@@ -182,10 +189,11 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
             worker_init_fn=_worker_init if workers else None,
         )
 
+    n_synth = len(synth_ds) if synth_ds is not None else 0
     synth_epochs = synth_cfg.get("epochs", 0) if synth_ds is not None else 0
     val_loader = DataLoader(val_ds, batch_size=cfg["batch_size"], num_workers=workers, collate_fn=collate)
     steps_per_epoch = [
-        math.ceil((len(real_ds) + (len(synth_ds) if e < synth_epochs else 0)) / cfg["batch_size"])
+        math.ceil((len(real_ds) + (n_synth if e < synth_epochs else 0)) / cfg["batch_size"])
         for e in range(cfg["epochs"])
     ]
 
@@ -199,7 +207,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
     meta = run_metadata(cfg) | {
         "params": count_parameters(model),
         "train_samples_real": len(real_ds),
-        "train_samples_synthetic_per_epoch": len(synth_ds) if synth_ds is not None else 0,
+        "train_samples_synthetic_per_epoch": n_synth,
         "synthetic_epochs": synth_epochs,
         "val_samples": len(val_ds),
         "device": str(device),
@@ -213,7 +221,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
     fields: list[str] | None = None
     for epoch in range(1, cfg["epochs"] + 1):
         with_synth = epoch <= synth_epochs
-        if with_synth:
+        if with_synth and synth_ds is not None:
             synth_ds.set_epoch(epoch)
         train_loader = make_loader(with_synth)
         model.train()
@@ -231,7 +239,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
             losses.append(loss.item())
         ev = evaluate(model, val_loader, device, ctc)
         rows = ev.pop("_rows")
-        row = {
+        row: dict[str, Any] = {
             "epoch": epoch,
             "phase": "synthetic+real" if with_synth else "real",
             "train_loss": float(np.mean(losses)),

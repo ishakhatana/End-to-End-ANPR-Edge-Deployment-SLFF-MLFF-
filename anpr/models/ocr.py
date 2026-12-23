@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import cv2
+import numpy as np
 import torch
 from torch import nn
 
@@ -105,6 +107,9 @@ def build_backbone(cfg: OcrConfig) -> tuple[nn.Module, int]:
 class FoldCTCRecognizer(nn.Module):
     """CNN -> 2 x W' feature grid -> row-unfolded sequence -> per-step class logits."""
 
+    mean: torch.Tensor  # registered buffers (ImageNet normalisation), declared for type checkers
+    std: torch.Tensor
+
     def __init__(self, cfg: OcrConfig | None = None) -> None:
         super().__init__()
         self.cfg = cfg or OcrConfig()
@@ -137,6 +142,13 @@ class FoldCTCRecognizer(nn.Module):
         """Greedy-decode a batch of images into strings."""
         self.eval()
         return decode_greedy(self(x).argmax(dim=-1).T.tolist(), blank=BLANK)
+
+
+def to_tensor(img_bgr: np.ndarray, height: int, width: int) -> torch.Tensor:
+    """Resize (no aspect preservation - both layouts fill the canvas) and normalise to [0, 1] RGB."""
+    img = cv2.resize(img_bgr, (width, height), interpolation=cv2.INTER_AREA)
+    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    return torch.from_numpy(img).permute(2, 0, 1).float().div_(255.0)
 
 
 def count_parameters(model: nn.Module) -> int:

@@ -30,11 +30,15 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from anpr.data.parsers.yolo_plates import DEEPAKAT, DEEPAKAT_VAL_VIDEOS, parse_deepakat
 from anpr.data.schema import BBox
+
+if TYPE_CHECKING:  # typing only; ultralytics is imported lazily at runtime
+    from ultralytics import YOLO
 
 logger = logging.getLogger("anpr.eval.plate")
 
@@ -105,6 +109,9 @@ def cascade_eval(
     false_pos = {0.5: 0, 0.3: 0}
     for rec in records:
         frame = cv2.imread(str(rec.path))
+        if frame is None:
+            logger.warning("cannot read %s", rec.path)
+            continue
         h, w = frame.shape[:2]
         preds: list[BBox] = []
         vehicles = vehicle.predict(frame, imgsz=640, conf=0.25, verbose=False)[0].boxes.xyxy.tolist()
@@ -134,7 +141,7 @@ def cascade_eval(
     return out
 
 
-def detector_val(model, data: Path, imgsz: int, work: str) -> dict[str, float | int]:
+def detector_val(model: YOLO, data: Path, imgsz: int, work: str) -> dict[str, float | int]:
     """Ultralytics val of ``model`` on one slice; rounded headline metrics."""
     v = model.val(
         data=str(data), imgsz=imgsz, batch=16, device="cpu", plots=False, verbose=False, project=work

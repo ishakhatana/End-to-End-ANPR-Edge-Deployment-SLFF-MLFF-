@@ -115,6 +115,7 @@ def test_yolo_line_clips_and_normalises():
     from anpr.data.schema import BBox
 
     line = yolo_line(0, BBox(-10, 10, 50, 30), 100, 100)
+    assert line is not None
     cls, cx, cy, w, h = line.split()
     assert cls == "0" and float(cx) == pytest.approx(0.25) and float(w) == pytest.approx(0.5)
     assert yolo_line(0, BBox(99.5, 0, 120, 10), 100, 100) is None

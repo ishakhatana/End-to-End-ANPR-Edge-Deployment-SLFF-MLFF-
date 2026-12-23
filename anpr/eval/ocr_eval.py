@@ -42,7 +42,7 @@ def predict(checkpoint: Path, cache_dir: Path, split: str = "val", batch: int = 
             preds += model.predict(b["images"])
     df = pd.DataFrame(rows)
     df["raw"] = preds
-    df["repaired"] = [(repair(p).text if repair(p) else p) for p in preds]
+    df["repaired"] = [(fix.text if (fix := repair(p)) else p) for p in preds]
     links = load_vehicle_links()
     df["vehicle_class"] = [links.get((r.uid, int(r.plate_idx)), "unlinked") for r in df.itertuples()]
     df["height_bin"] = pd.cut(df.box_h.astype(float), HEIGHT_BINS, labels=HEIGHT_LABELS, right=False).astype(

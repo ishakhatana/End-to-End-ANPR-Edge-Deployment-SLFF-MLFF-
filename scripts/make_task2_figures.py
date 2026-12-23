@@ -23,10 +23,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
+from matplotlib.axes import Axes
 from matplotlib.patches import Rectangle
 
 from anpr.models.charset import BLANK, ids_to_text
 from anpr.models.export import load_ocr
+from anpr.models.ocr import FoldCTCRecognizer
 from anpr.train.ocr_data import PlateCropDataset, read_index
 
 CKPT = Path("checkpoints/ocr_fold_ctc_best.pt")
@@ -40,13 +42,13 @@ def _image(t: torch.Tensor) -> np.ndarray:
     return t.permute(1, 2, 0).numpy().clip(0, 1)
 
 
-def _emissions(model, x: torch.Tensor) -> np.ndarray:
+def _emissions(model: FoldCTCRecognizer, x: torch.Tensor) -> np.ndarray:
     with torch.no_grad():
         ids = model(x[None]).argmax(-1)[:, 0].numpy()
     return ids.reshape(model.cfg.rows, model.cfg.columns)
 
 
-def fold_figure(model, ds: PlateCropDataset, df: pd.DataFrame) -> set[str]:
+def fold_figure(model: FoldCTCRecognizer, ds: PlateCropDataset, df: pd.DataFrame) -> set[str]:
     """Input plate and its 2 x 36 emission grid, for a two-line and a one-line plate."""
     ok = df[(df.ed == 0) & (df.box_h >= 40)]
     picks = [ok[ok.layout == "two_line"].iloc[0], ok[ok.layout == "single_line"].iloc[0]]
@@ -101,11 +103,10 @@ def _diff_marks(pred: str, ref: str) -> list[bool]:
     return [not g for g in good]
 
 
-def _mono(ax, y: float, label: str, text: str, bad: list[bool]) -> None:
+def _mono(ax: Axes, y: float, label: str, text: str, bad: list[bool]) -> None:
     """Write ``label`` then ``text`` one character per fixed-width cell."""
     ax.text(0.0, y, label, transform=ax.transAxes, fontsize=10, family="monospace", color=INK, va="top")
     for i, ch in enumerate(text):
-        style = {"color": RED, "fontweight": "bold"} if bad[i] else {"color": INK}
         ax.text(
             0.13 + i * 0.062,
             y,
@@ -114,7 +115,8 @@ def _mono(ax, y: float, label: str, text: str, bad: list[bool]) -> None:
             fontsize=10,
             family="monospace",
             va="top",
-            **style,
+            color=RED if bad[i] else INK,
+            fontweight="bold" if bad[i] else "normal",
         )
 
 

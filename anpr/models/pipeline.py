@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
@@ -39,8 +40,10 @@ from anpr.data.plate_text import parse, repair
 from anpr.data.schema import BBox
 from anpr.models.charset import BLANK, collapse, ids_to_text
 from anpr.models.export import load_ocr
-from anpr.models.ocr import FoldCTCRecognizer
-from anpr.train.ocr_data import to_tensor
+from anpr.models.ocr import FoldCTCRecognizer, to_tensor
+
+if TYPE_CHECKING:  # typing only; ultralytics is imported lazily at runtime
+    from ultralytics import YOLO
 
 
 @dataclass
@@ -112,7 +115,9 @@ class AnprPipeline:
         self.device = device
         self.whole_frame, self.nms_iou, self.nms_containment = whole_frame, nms_iou, nms_containment
 
-    def _detect(self, model, image: np.ndarray, imgsz: int, conf: float) -> list[tuple[BBox, int, float]]:
+    def _detect(
+        self, model: YOLO, image: np.ndarray, imgsz: int, conf: float
+    ) -> list[tuple[BBox, int, float]]:
         res = model.predict(image, imgsz=imgsz, conf=conf, device=self.device, verbose=False)[0]
         out = []
         for xyxy, c, s in zip(

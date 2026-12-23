@@ -30,7 +30,7 @@ TEXT_LEN_RANGE = (6, 11)  # shortest/longest plausible Indian registration
 COLUMNS = ["source", "uid", "object", "index", "kind", "severity", "detail"]
 
 
-def _rows(df: pd.DataFrame, obj: str, kind: str, severity: str, detail) -> list[dict]:
+def _rows(df: pd.DataFrame, obj: str, kind: str, severity: str, detail: object) -> list[dict]:
     out = []
     for _, r in df.iterrows():
         out.append(

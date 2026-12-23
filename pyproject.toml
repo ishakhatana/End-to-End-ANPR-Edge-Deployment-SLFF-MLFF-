@@ -23,7 +23,7 @@ line-length = 110
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "N", "D", "SIM", "PL"]
+select = ["E", "F", "W", "I", "B", "UP", "N", "D", "SIM", "PL", "ANN"]
 ignore = [
     "D203", "D213",          # conflicting docstring layout rules
     "D105", "D107",          # __init__ / dunder methods are documented on the class
@@ -31,11 +31,52 @@ ignore = [
     "PLR0912", "PLR0915",    # long orchestration function in eda/run.py is intentional
     "PLR0917",               # positional args mirror the domain (x, y, w, h, img_w, img_h)
     "PLC0415",               # lazy imports of optional heavy deps (huggingface_hub)
+    "ANN401",                # Any is allowed where a value is genuinely dynamic (JSON, configs)
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D", "PLR2004"]
+"tests/*" = ["D", "PLR2004", "ANN"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["anpr", "scripts", "tests"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+
+# Third-party libraries whose type stubs are incomplete or overly strict
+# (OpenCV's Mat overloads, Ultralytics' Results unions): treated as Any, so
+# mypy checks *our* code rather than their stubs.
+[[tool.mypy.overrides]]
+module = ["cv2", "cv2.*", "ultralytics", "ultralytics.*", "torchvision", "torchvision.*"]
+follow_imports = "skip"
+follow_untyped_imports = false
+
+[tool.pylint.main]
+init-hook = "import sys; sys.path.insert(0, '.')"
+extension-pkg-allow-list = ["cv2", "torch"]
+generated-members = ["torch.*", "cv2.*"]
+fail-under = 9.5
+
+[tool.pylint.format]
+max-line-length = 110
+
+[tool.pylint."messages control"]
+# Kept in line with the ruff configuration above (same reasons):
+disable = [
+    "import-outside-toplevel",          # lazy imports of heavy optional deps (torch, ultralytics, HF)
+    "too-many-arguments",               # domain signatures (boxes, image sizes, thresholds)
+    "too-many-positional-arguments",
+    "too-many-locals",                  # orchestration functions (EDA run, trainers, figure scripts)
+    "too-many-statements",
+    "too-many-branches",
+    "too-many-instance-attributes",     # config dataclasses
+    "too-few-public-methods",           # small callable classes (augmenters, generators)
+    "duplicate-code",                   # parallel CLI blocks in independent entry points
+]

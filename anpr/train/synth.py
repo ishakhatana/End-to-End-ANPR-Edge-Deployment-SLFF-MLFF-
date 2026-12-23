@@ -19,9 +19,9 @@ import string
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import matplotlib
 import numpy as np
-from cv2 import INTER_AREA, resize
 from PIL import Image, ImageDraw, ImageFont
 
 from anpr.data.plate_text import STATE_CODES
@@ -77,7 +77,7 @@ class SynthPlates:
     seed: int = 0
     two_line_ratio: float = 0.5
     height: int = 96
-    style_p: tuple[float, float, float, float] = STYLE_P_DEFAULT  # car, two_wheeler, auto, painted
+    style_p: tuple[float, ...] = STYLE_P_DEFAULT  # car, two_wheeler, auto, painted
 
     def __post_init__(self) -> None:
         self._fonts = [str(FONT_DIR / f) for f in FONTS if (FONT_DIR / f).is_file()]
@@ -142,7 +142,7 @@ class SynthPlates:
                 s_ch = max(12, int(size * (1 + rng.uniform(-jitter, jitter) * 1.3)))
                 f_ch = font if s_ch == size else ImageFont.truetype(font_path, size=s_ch)
                 box = f_ch.getbbox(ch, stroke_width=stroke)
-                g = Image.new("RGBA", (box[2] - box[0] + 4, int(size * 1.3)), (0, 0, 0, 0))
+                g = Image.new("RGBA", (int(box[2] - box[0]) + 4, int(size * 1.3)), (0, 0, 0, 0))
                 ImageDraw.Draw(g).text(
                     (2 - box[0], int(size * 0.15) - box[1] + rng.uniform(-jitter, jitter) * size),
                     ch,
@@ -152,7 +152,7 @@ class SynthPlates:
                     stroke_fill=fg + (255,),
                 )
                 if jitter > 0.05:
-                    g = g.rotate(rng.uniform(-6, 6), resample=Image.BICUBIC, expand=False)
+                    g = g.rotate(rng.uniform(-6, 6), resample=Image.Resampling.BICUBIC, expand=False)
                 glyphs.append(g)
             spacing = [int(size * rng.uniform(0.02, 0.06 + jitter)) for _ in glyphs]
             width = sum(g.width for g in glyphs) + sum(spacing[:-1])
@@ -179,14 +179,16 @@ class SynthPlates:
             arr += rng.normal(0, 10, arr.shape).astype(np.int16)
         arr = np.clip(arr, 0, 255).astype(np.uint8)
         squeeze = rng.uniform(0.75, 1.0) if style != "two_wheeler" else rng.uniform(0.65, 0.85)
-        return resize(arr, (max(8, int(arr.shape[1] * squeeze)), arr.shape[0]), interpolation=INTER_AREA)
+        return cv2.resize(
+            arr, (max(8, int(arr.shape[1] * squeeze)), arr.shape[0]), interpolation=cv2.INTER_AREA
+        )
 
     def _render(
         self, lines: list[str], bg: tuple, fg: tuple, font_path: str, rng: np.random.Generator
     ) -> np.ndarray:
         line_h = 64
         font = ImageFont.truetype(font_path, size=line_h)
-        widths = [font.getbbox(s)[2] - font.getbbox(s)[0] for s in lines]
+        widths = [int(font.getbbox(s)[2] - font.getbbox(s)[0]) for s in lines]
         pad_x, pad_y, gap = int(rng.integers(10, 30)), int(rng.integers(8, 20)), int(rng.integers(4, 16))
         w = max(widths) + 2 * pad_x
         h = len(lines) * line_h + (len(lines) - 1) * gap + 2 * pad_y + 10
@@ -200,7 +202,9 @@ class SynthPlates:
         arr = np.asarray(img)
         # Real Indian fonts are condensed: squeeze horizontally by 0.65-0.95.
         squeeze = rng.uniform(0.65, 0.95)
-        return resize(arr, (max(8, int(arr.shape[1] * squeeze)), arr.shape[0]), interpolation=INTER_AREA)
+        return cv2.resize(
+            arr, (max(8, int(arr.shape[1] * squeeze)), arr.shape[0]), interpolation=cv2.INTER_AREA
+        )
 
     def _with_context(self, plate: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         ph, pw = plate.shape[:2]
@@ -209,4 +213,6 @@ class SynthPlates:
         canvas[:] = (canvas.astype(np.float32) * 0.3 + rng.integers(0, 180) * 0.7).astype(np.uint8)
         canvas[mh : mh + ph, mw : mw + pw] = plate
         scale = self.height / canvas.shape[0]
-        return resize(canvas, (max(8, int(canvas.shape[1] * scale)), self.height), interpolation=INTER_AREA)
+        return cv2.resize(
+            canvas, (max(8, int(canvas.shape[1] * scale)), self.height), interpolation=cv2.INTER_AREA
+        )

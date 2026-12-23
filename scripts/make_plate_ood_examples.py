@@ -22,6 +22,7 @@ from ultralytics import YOLO
 
 from anpr.data.parsers.yolo_plates import DEEPAKAT_VAL_VIDEOS, parse_deepakat
 from anpr.data.schema import BBox
+from anpr.models.pipeline import load_image
 
 GREEN, RED, BLUE = (60, 180, 60), (40, 40, 230), (230, 120, 20)
 
@@ -61,7 +62,7 @@ def main() -> None:
     recs = sorted(recs, key=lambda r: -len(r.plates))[:3]
     panels = []
     for rec in recs:
-        frame = cv2.imread(str(rec.path))
+        frame = load_image(rec.path)
         vis = frame.copy()
         draw(vis, [p.bbox for p in rec.plates], GREEN, 6)
         draw(vis, cascade(frame, vehicle, v1), RED, 3)

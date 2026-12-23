@@ -71,8 +71,8 @@ class OcrAugment:
         h, w = img.shape[:2]
         angle = self.rng.uniform(-self.max_rotate_deg, self.max_rotate_deg)
         p = self.perspective
-        src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
-        dst = src + self.rng.uniform(-p, p, (4, 2)).astype(np.float32) * np.float32([w, h])
+        src = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float32)
+        dst = src + self.rng.uniform(-p, p, (4, 2)).astype(np.float32) * np.array([w, h], dtype=np.float32)
         m = cv2.getPerspectiveTransform(src, dst)
         rot = np.vstack([cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0), [0, 0, 1]])
         return cv2.warpPerspective(img, rot @ m, (w, h), borderMode=cv2.BORDER_REPLICATE)

@@ -26,6 +26,7 @@ import pandas as pd
 
 from anpr.data.registry import load_all
 from anpr.eval.e2e import PLATE_SOURCES
+from anpr.models.pipeline import load_image
 
 E2E = Path("reports/e2e")
 FAIL = Path("reports/failures")
@@ -93,7 +94,7 @@ def wins(paths: dict[str, Path], plates: pd.DataFrame) -> None:
     ]
     fig, axes = plt.subplots(2, 3, figsize=(13, 7.6))
     for ax, p, title in zip(axes.ravel(), picks, titles, strict=True):
-        img = cv2.imread(str(paths[p.uid]))
+        img = load_image(paths[p.uid])
         h, w = img.shape[:2]
         # zoom to a window around the plate so it stays visible, keeping some context
         bw, bh = p.x_max - p.x_min, p.y_max - p.y_min
@@ -135,7 +136,7 @@ def failures(paths: dict[str, Path]) -> None:
         for ax in axrow:
             ax.axis("off")
         for ax, p in zip(axrow, sub.itertuples(), strict=False):
-            img = cv2.imread(str(paths[p.uid]))
+            img = load_image(paths[p.uid])
             h, w = img.shape[:2]
             bw, bh = p.x_max - p.x_min, p.y_max - p.y_min
             mx, my = max(bw * 0.6, 30), max(bh * 1.0, 20)
@@ -145,7 +146,8 @@ def failures(paths: dict[str, Path]) -> None:
             cv2.rectangle(vis, (int(p.x_min), int(p.y_min)), (int(p.x_max), int(p.y_max)), GT_BGR, 2)
             boxes = [(q.x_min, q.y_min, q.x_max, q.y_max) for q in fr[fr.uid == p.uid].itertuples()]
             if p.pred_box:
-                boxes.append(tuple(int(v) for v in p.pred_box.split(",")))
+                bx = [int(v) for v in p.pred_box.split(",")]
+                boxes.append((bx[0], bx[1], bx[2], bx[3]))
             for bx0, by0, bx1, by1 in boxes:
                 cv2.rectangle(vis, (int(bx0), int(by0)), (int(bx1), int(by1)), PRED_BGR, 2)
             crop = vis[y0:y1, x0:x1]

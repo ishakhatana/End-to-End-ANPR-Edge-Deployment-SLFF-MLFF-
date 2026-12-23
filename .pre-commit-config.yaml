@@ -1,0 +1,31 @@
+# Same gates as CI, run on every commit:  pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^docs/assets/      # generated figures and result tables
+      - id: end-of-file-fixer
+        exclude: ^docs/assets/
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=8000"]   # trained checkpoints are ~5 MB; datasets are never committed
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint, import order, docstrings, annotations)
+        entry: ruff check --fix
+        language: system
+        types: [python]
+      - id: black
+        name: black (formatting)
+        entry: black
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy (static types)
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false

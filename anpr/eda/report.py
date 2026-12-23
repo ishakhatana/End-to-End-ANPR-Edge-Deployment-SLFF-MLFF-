@@ -37,7 +37,7 @@ def _table(df: pd.DataFrame, max_rows: int = 40) -> str:
 
 def render_html(
     summary: dict,
-    figures: dict[str, tuple[Path, str]],
+    figures: dict[str, tuple[Path | None, str]],
     tables: dict[str, pd.DataFrame],
     findings: list[str],
     out: Path,
@@ -68,7 +68,7 @@ def render_html(
 
 def render_markdown(
     summary: dict,
-    figures: dict[str, tuple[Path, str]],
+    figures: dict[str, tuple[Path | None, str]],
     tables: dict[str, pd.DataFrame],
     findings: list[str],
     out: Path,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import platform
@@ -44,7 +45,12 @@ def parse_overrides(items: list[str]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for item in items:
         key, _, raw = item.partition("=")
-        out[key] = yaml.safe_load(raw)
+        value = yaml.safe_load(raw)
+        if isinstance(value, str):
+            # YAML 1.1 reads "1e-3" (no dot) as a string; a learning rate must not silently become text.
+            with contextlib.suppress(ValueError):
+                value = float(value)
+        out[key] = value
     return out
 
 

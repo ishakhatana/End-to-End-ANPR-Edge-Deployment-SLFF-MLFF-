@@ -200,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     for key in args.sources:
         try:
             jobs[key](args.data_root / key)
-        except Exception as exc:  # noqa: BLE001 - report and continue with other sources
+        except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+            # any failure (network, archive, parser) is reported and the other sources still download
             logger.error("failed to download %s: %s", key, exc)
             failed.append(key)
     if failed:

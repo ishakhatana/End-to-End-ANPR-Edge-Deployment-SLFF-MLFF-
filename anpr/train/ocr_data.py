@@ -17,6 +17,7 @@ import csv
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict
 
 import cv2
 import numpy as np
@@ -25,6 +26,7 @@ from torch.utils.data import Dataset, WeightedRandomSampler
 
 from anpr.data.schema import ImageRecord
 from anpr.models.charset import encode
+from anpr.models.ocr import to_tensor  # re-exported: the model owns its input format
 from anpr.train.augment import OcrAugment
 
 logger = logging.getLogger(__name__)
@@ -82,7 +84,7 @@ def build_crop_cache(records: list[ImageRecord], cache_dir: Path) -> Path:
                     "uid": rec.uid,
                     "plate_idx": i,
                     "box_h": round(b.height, 1),
-                    "valid": int(parse(p.text).is_valid),
+                    "valid": int(parse(p.text or "").is_valid),
                 }
             )
     with index_path.open("w", newline="", encoding="utf-8") as fh:
@@ -108,13 +110,6 @@ class Sample:
     target: torch.Tensor
     text: str
     meta: dict[str, str]
-
-
-def to_tensor(img_bgr: np.ndarray, height: int, width: int) -> torch.Tensor:
-    """Resize (no aspect preservation - both layouts fill the canvas) and normalise to [0, 1] RGB."""
-    img = cv2.resize(img_bgr, (width, height), interpolation=cv2.INTER_AREA)
-    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    return torch.from_numpy(img).permute(2, 0, 1).float().div_(255.0)
 
 
 class PlateCropDataset(Dataset):
@@ -164,7 +159,17 @@ def center_crop_margin(img: np.ndarray, margin: float, keep: float) -> np.ndarra
     return img[int(dy) : int(h - dy), int(dx) : int(w - dx)]
 
 
-def collate(batch: list[Sample]) -> dict[str, object]:
+class Batch(TypedDict):
+    """A collated batch: stacked images plus concatenated CTC targets."""
+
+    images: torch.Tensor  # [B, 3, H, W], RGB in [0, 1]
+    targets: torch.Tensor  # all label ids, concatenated
+    target_lengths: torch.Tensor  # [B]
+    texts: list[str]
+    meta: list[dict[str, str]]
+
+
+def collate(batch: list[Sample]) -> Batch:
     """Stack images; concatenate CTC targets with their lengths."""
     return {
         "images": torch.stack([s.image for s in batch]),
@@ -203,8 +208,11 @@ class SynthPlateDataset(Dataset):
         self.height = height
         self.width = width
         self.augment = augment
-        kwargs = {"style_p": tuple(style_p)} if style_p else {}
-        self.generator = SynthPlates(seed=seed, two_line_ratio=two_line_ratio, **kwargs)
+        self.generator = (
+            SynthPlates(seed=seed, two_line_ratio=two_line_ratio, style_p=tuple(style_p))
+            if style_p
+            else SynthPlates(seed=seed, two_line_ratio=two_line_ratio)
+        )
         self.epoch = 0
 
     def set_epoch(self, epoch: int) -> None:

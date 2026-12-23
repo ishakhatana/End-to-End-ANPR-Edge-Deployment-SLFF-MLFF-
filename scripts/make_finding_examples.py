@@ -22,7 +22,8 @@ from pathlib import Path
 import cv2
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("Agg")  # headless backend; must be set before pyplot is imported
+# pylint: disable=wrong-import-position
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -140,7 +141,8 @@ def f2_label_noise() -> None:
         ("saisirishan_plates/video_images/video6_710", "slip: repair is right", RED),
         ("saisirishan_plates/video_images/video8_920", "slip: repair is right", RED),
         (
-            "saisirishan_plates/google_images/504e7c29-e1dc-48c9-ace6-738cf934e368___2017-skoda-octavia-rs-12.jpg",
+            "saisirishan_plates/google_images/"
+            "504e7c29-e1dc-48c9-ace6-738cf934e368___2017-skoda-octavia-rs-12.jpg",
             "real trade 'TC' plate: repair wrong",
             GREY,
         ),
@@ -251,8 +253,8 @@ def f6_classes() -> None:
     panel(a, img, f"UVH-26 {uid.split('/', 1)[1]}: boxes by class", TEXT)
     order = [c for c in cats if c in share.index][::-1]
     b.barh(order, [share[c] * 100 for c in order], color=[SERIES[cats.index(c)] for c in order], height=0.6)
-    for y, c in enumerate(order):
-        b.text(share[c] * 100 + 0.5, y, f"{share[c] * 100:.1f}%", va="center", fontsize=9)
+    for y, cat in enumerate(order):
+        b.text(share[cat] * 100 + 0.5, y, f"{share[cat] * 100:.1f}%", va="center", fontsize=9)
     b.set_xlabel("share of vehicle boxes (%)")
     b.spines[["top", "right"]].set_visible(False)
     save(fig, "f6_class_imbalance.png", "Finding 6 - toll-critical trucks and buses are <4% of boxes each")

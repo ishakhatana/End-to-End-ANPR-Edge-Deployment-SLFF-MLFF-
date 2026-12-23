@@ -1,4 +1,9 @@
 -r requirements.txt
+# Quality gates (Task 4): formatting, linting, typing, tests, coverage, git hooks
 pytest>=8,<10
+pytest-cov>=5
 ruff>=0.6
 black>=24
+mypy>=1.10
+pylint>=3.2
+pre-commit>=3.7

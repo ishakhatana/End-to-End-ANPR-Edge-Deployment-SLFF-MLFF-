@@ -91,7 +91,7 @@ def evaluate_image(rec: ImageRecord, out: list[VehicleRead]) -> tuple[list[dict]
     for i, (gt, m, b) in enumerate(zip(rec.plates, match, best, strict=True)):
         cx, cy = gt.bbox.center
         vehicle_found = fallback or any(v.contains_point(cx, cy) for v in vehicles)
-        read = preds[m][1] if m is not None else None
+        owner, read = preds[m] if m is not None else (None, None)
         ref = gt.text or ""
         text = read.text if read else ""
         rows.append(
@@ -105,8 +105,8 @@ def evaluate_image(rec: ImageRecord, out: list[VehicleRead]) -> tuple[list[dict]
                 "has_text": bool(gt.text),
                 "ref": ref,
                 "vehicle_found": vehicle_found,
-                "via_fallback": bool(read) and preds[m][0].bbox is None,  # plate not inside any vehicle box
-                "vehicle_class": preds[m][0].category if read else "",
+                "via_fallback": owner is not None and owner.bbox is None,  # plate not inside any vehicle box
+                "vehicle_class": owner.category if owner is not None else "",
                 "detected": read is not None,
                 "best_iou": round(b, 3),
                 "det_conf": round(read.det_conf, 3) if read else 0.0,

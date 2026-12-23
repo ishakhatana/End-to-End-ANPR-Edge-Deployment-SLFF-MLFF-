@@ -39,7 +39,8 @@ import torch
 from anpr.data.plate_text import repair
 from anpr.eval.metrics import score
 from anpr.models.export import load_ocr
-from anpr.train.ocr_data import PlateCropDataset, read_index, to_tensor
+from anpr.models.ocr import to_tensor
+from anpr.train.ocr_data import PlateCropDataset, read_index
 
 logger = logging.getLogger("anpr.eval.stress")
 
@@ -71,9 +72,9 @@ def yaw(img: np.ndarray, degrees: float) -> np.ndarray:
     a = math.radians(degrees)
     new_w = w * math.cos(a)
     shrink = 0.5 * h * (1 - 1 / (1 + 0.35 * math.sin(a)))  # far edge shorter, a mild keystone
-    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    src = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float32)
     x0 = (w - new_w) / 2
-    dst = np.float32([[x0, 0], [x0 + new_w, shrink], [x0 + new_w, h - shrink], [x0, h]])
+    dst = np.array([[x0, 0], [x0 + new_w, shrink], [x0 + new_w, h - shrink], [x0, h]], dtype=np.float32)
     return cv2.warpPerspective(
         img, cv2.getPerspectiveTransform(src, dst), (w, h), borderMode=cv2.BORDER_REPLICATE
     )

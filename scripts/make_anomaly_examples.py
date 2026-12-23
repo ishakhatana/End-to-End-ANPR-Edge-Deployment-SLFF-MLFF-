@@ -18,7 +18,8 @@ from pathlib import Path
 import cv2
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("Agg")  # headless backend; must be set before pyplot is imported
+# pylint: disable=wrong-import-position
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -192,7 +193,8 @@ def vehicle_too_small() -> None:
     save(fig, "vehicle_too_small")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Render every reference image."""
     unreadable()
     size_mismatch()
     image_pair("split_leakage")
@@ -206,10 +208,14 @@ if __name__ == "__main__":
     plate_example(
         "missing_text", "datacluster_plates", note="clearly readable (AP29 AN 0074), but never transcribed"
     )
-    a = anomalies[(anomalies.kind == "invalid_format") & anomalies.detail.str.contains("MH038C6247")]
-    anomalies.loc[a.index, "kind"] = "invalid_format_pick"
+    pick = anomalies[(anomalies.kind == "invalid_format") & anomalies.detail.str.contains("MH038C6247")]
+    anomalies.loc[pick.index, "kind"] = "invalid_format_pick"
     plate_example("invalid_format_pick", note="plate reads MH 03 BC 6247: label typed 8 for B")
     (OUT / "invalid_format_pick.png").replace(OUT / "invalid_format.png")
     plate_example("unknown_state_code", note="the plate really reads HD02 NPO: not an Indian state code")
     plate_example("text_length_outlier", note="a temporary registration ('2020 TR'), not a normal plate")
     vehicle_too_small()
+
+
+if __name__ == "__main__":
+    main()

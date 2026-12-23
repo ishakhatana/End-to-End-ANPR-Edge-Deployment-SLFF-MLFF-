@@ -7,7 +7,8 @@ from pathlib import Path
 import cv2
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("Agg")  # headless backend; must be set before pyplot is imported
+# pylint: disable=wrong-import-position
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402

@@ -13,7 +13,8 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("Agg")  # headless backend; must be set before pyplot is imported
+# pylint: disable=wrong-import-position
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -199,7 +200,7 @@ def plot_aspect_ratio(plates: pd.DataFrame, threshold: float, out: Path) -> Path
         if len(sel):
             ax.hist(
                 sel,
-                bins=bins,
+                bins=list(bins),
                 alpha=0.75,
                 color=LAYOUT_COLORS[lay],
                 label=f"{lay} (n={len(sel)})",
@@ -224,7 +225,7 @@ def plot_plate_height(plates: pd.DataFrame, out: Path) -> Path:
         if len(sel):
             ax.hist(
                 sel,
-                bins=bins,
+                bins=list(bins),
                 alpha=0.75,
                 color=LAYOUT_COLORS[lay],
                 label=lay,

@@ -1,4 +1,4 @@
-.PHONY: setup setup-train data data-extras eda train test lint fmt docker-eda docker-test
+.PHONY: setup setup-train data data-extras eda train test lint fmt typecheck pylint cov check docker-eda docker-test
 PY ?= python3
 
 setup:        ## install dev dependencies into the current environment
@@ -15,8 +15,15 @@ eda:          ## run the EDA into ./reports/eda
 	$(PY) -m anpr.eda.run --data-root datasets --out reports/eda
 test:
 	$(PY) -m pytest
-lint:
+lint:         ## ruff (style, imports, docstrings, annotations) + black
 	ruff check . && black --check .
+typecheck:    ## mypy static type check (anpr, scripts, tests)
+	mypy
+pylint:       ## pylint on the package and scripts (fails under 9.5/10)
+	pylint anpr scripts
+cov:          ## tests with a coverage report (fails under 80%)
+	$(PY) -m pytest --cov=anpr --cov-report=term-missing:skip-covered --cov-fail-under=80
+check: lint typecheck pylint cov  ## every quality gate CI runs
 fmt:
 	black . && ruff check --fix .
 docker-eda:   ## everything in Docker, zero local setup

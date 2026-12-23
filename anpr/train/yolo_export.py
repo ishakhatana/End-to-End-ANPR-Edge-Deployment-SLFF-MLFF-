@@ -114,6 +114,20 @@ def export_yolo(
     return stats
 
 
+def plate_lines_in_crop(rec: ImageRecord, x0: int, y0: int, x1: int, y1: int) -> list[str]:
+    """YOLO label lines, in crop coordinates, for the plates whose centre lies in the crop."""
+    lines = []
+    for p in rec.plates:
+        cx, cy = p.bbox.center
+        if not (x0 <= cx < x1 and y0 <= cy < y1):
+            continue
+        b = p.bbox
+        line = yolo_line(0, BBox(b.x_min - x0, b.y_min - y0, b.x_max - x0, b.y_max - y0), x1 - x0, y1 - y0)
+        if line is not None:
+            lines.append(line)
+    return lines
+
+
 def export_vehicle_crops(
     records: list[ImageRecord],
     out_dir: Path,
@@ -163,15 +177,7 @@ def export_vehicle_crops(
                 x1, y1 = int(min(vx1 + px, w)), int(min(vy1 + py, h))
                 if x1 - x0 < 16 or y1 - y0 < 16:
                     continue
-                lines = []
-                for p in rec.plates:
-                    cx, cy = p.bbox.center
-                    if x0 <= cx < x1 and y0 <= cy < y1:
-                        b = p.bbox
-                        local = BBox(b.x_min - x0, b.y_min - y0, b.x_max - x0, b.y_max - y0)
-                        line = yolo_line(0, local, x1 - x0, y1 - y0)
-                        if line is not None:
-                            lines.append(line)
+                lines = plate_lines_in_crop(rec, x0, y0, x1, y1)
                 if not lines and not keep_negatives:
                     continue
                 stem = f"{rec.source}__{rec.image_id.replace('/', '__')}__v{k}"

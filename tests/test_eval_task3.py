@@ -107,4 +107,4 @@ def _row(**kw):
     ],
 )
 def test_assign_cluster_rule_order(kw: dict, cluster: str) -> None:
-    assert assign_cluster(_row(**kw), blur_threshold=1000.0) == cluster
+    assert assign_cluster(_row(**kw)) == cluster

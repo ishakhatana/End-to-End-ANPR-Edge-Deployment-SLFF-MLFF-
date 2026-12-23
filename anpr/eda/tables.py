@@ -53,8 +53,8 @@ def _image_row(rec: ImageRecord) -> tuple[dict, list[float]]:
     }
     # Plate-crop sharpness needs full-resolution pixels; only decode if needed.
     sharp: list[float] = []
-    if rec.plates and stats.readable:
-        img = cv2.imread(str(rec.path), cv2.IMREAD_COLOR)
+    img = cv2.imread(str(rec.path), cv2.IMREAD_COLOR) if rec.plates and stats.readable else None
+    if img is not None:
         for p in rec.plates:
             b = p.bbox
             sharp.append(crop_sharpness(img, (int(b.x_min), int(b.y_min), int(b.x_max), int(b.y_max))))
@@ -111,7 +111,7 @@ def build_tables(records: list[ImageRecord], ar_threshold: float = 2.4, workers:
                     "repair": fix.text if fix else "",
                     "repair_swaps": fix.swaps if fix else 0,
                     "repair_pairs": (
-                        ",".join(f"{p.text[i]}->{fix.text[i]}" for i in fix.positions) if fix else ""
+                        ",".join(f"{(p.text or '')[i]}->{fix.text[i]}" for i in fix.positions) if fix else ""
                     ),
                     "crop_sharpness": sharp[idx] if idx < len(sharp) else float("nan"),
                 }

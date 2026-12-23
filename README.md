@@ -65,7 +65,7 @@ docker compose run --rm evaluate     # Tasks 2-3: full evaluation with the train
                                      #   reproduces the headline numbers above exactly (318 / 461 plates)
 
 mkdir -p input && cp your_photos*.jpg input/
-docker compose run --rm infer        # run the pipeline on your own images -> reports/infer (annotated images + JSON)
+docker compose run --rm infer        # run the pipeline on your own photos (see "Run on your own photos")
 
 docker compose run --rm tests        # unit tests (slim image, no PyTorch)
 docker compose run --rm tests-models # full test suite, including the models
@@ -78,6 +78,65 @@ evaluation and inference.
 Without Docker (Python >= 3.10): `make setup setup-train` (dependencies),
 `make data eda` (Task 1), `make evaluate` (Task 3), `make check` (every
 quality gate).
+
+## Run on your own photos
+
+**With Docker** (no other setup):
+
+```bash
+mkdir -p input
+cp ~/Pictures/traffic/*.jpg input/      # any photos or video frames; sub-folders are searched too
+docker compose run --rm infer
+open reports/infer                       # macOS; on Linux: xdg-open reports/infer
+```
+
+**Without Docker** (after `make setup setup-train`):
+
+```bash
+python -m anpr.models.infer photo1.jpg photo2.png my_folder/ --out reports/infer
+python -m anpr.models.infer frames/ --no-whole-frame --out reports/infer_mlff   # wide multi-lane frames
+```
+
+**Output.** For each photo, `reports/infer/<name>.jpg` shows:
+
+* **blue** boxes: vehicles, labelled with class and confidence;
+* **green** boxes: plates whose read fits the Indian plate format (state, RTO, series, number);
+* **orange** boxes: reads that do not fit the format, which a toll system would send to review.
+
+![example output](docs/assets/infer_example.jpg)
+
+*Example on a highway frame from the held-out video of the CC0 deepakat002
+set (`vid-3/frame-2600`, never used in training): both car plates are read and
+fit the plate format (green). The blue "three_wheeler" boxes on the roadside
+bins are vehicle-detector false positives, a sign of the detector that had
+not finished training.*
+
+`reports/infer/results.jsonl` has one line per photo, for scripts and
+spreadsheets (one vehicle of this frame shown):
+
+```json
+{"image": "input/frame-2600.jpg",
+ "vehicles": [{"vehicle_box": [491, 566, 889, 850], "vehicle_class": "car", "vehicle_conf": 0.666,
+               "plates": [{"box": [581, 701, 678, 729], "text": "OD02BG1396", "raw_text": "OD02BG1396",
+                           "valid_format": true, "det_conf": 0.84, "ocr_conf": 0.974}]}]}
+```
+
+A vehicle with an empty `plates` list is a **no-read**: seen, but no plate read.
+
+**Options.**
+
+| Option | Effect |
+|---|---|
+| `--no-whole-frame` | search for plates only inside detected vehicles: faster, and the right setting for wide multi-lane (MLFF) frames |
+| `--vehicle`, `--plate`, `--ocr` | use other checkpoints (defaults: the trained weights in `checkpoints/`) |
+| `--out` | output folder (default `reports/infer`) |
+
+**For good results.** The models were trained on Indian plates. They work
+best when the plate is at least **20 px tall** and sharp; very small, blurred
+or angled plates (> 30 degrees) are read poorly (Task 3, section 6). Supported
+formats: `.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`. Treat reads with
+`ocr_conf` < 0.95 as needing review: at 0.95 and above, 88% of reads are
+fully right (Task 3, section 3.4).
 
 ## Architecture
 

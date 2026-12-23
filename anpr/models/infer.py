@@ -73,14 +73,29 @@ def to_records(reads: list[VehicleRead]) -> list[dict]:
     ]
 
 
-def _label(img: np.ndarray, text: str, x: int, y: int, colour: tuple[int, int, int], scale: float) -> None:
+def _label(
+    img: np.ndarray,
+    text: str,
+    pos: tuple[int, int],
+    colour: tuple[int, int, int],
+    scale: float,
+    placed: list[tuple[int, int, int, int]],
+) -> None:
+    """Draw a filled text label at ``pos``, moved down until it overlaps no earlier label."""
+    x, y = pos
     thick = max(1, int(scale * 2))
     (w, h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
     y = max(y, h + 4)
+
+    def clash(top: int) -> bool:
+        return any(x < x1 and x + w + 4 > x0 and top < y1 and top + h + 4 > y0 for x0, y0, x1, y1 in placed)
+
+    while clash(y - h - 4) and y < img.shape[0]:
+        y += h + 6
+    placed.append((x, y - h - 4, x + w + 4, y))
     cv2.rectangle(img, (x, y - h - 4), (x + w + 4, y), colour, -1)
-    cv2.putText(
-        img, text, (x + 2, y - 3), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), thick, cv2.LINE_AA
-    )
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(img, text, (x + 2, y - 3), font, scale, (255, 255, 255), thick, cv2.LINE_AA)
 
 
 def draw(frame: np.ndarray, reads: list[VehicleRead]) -> np.ndarray:
@@ -88,18 +103,18 @@ def draw(frame: np.ndarray, reads: list[VehicleRead]) -> np.ndarray:
     out = frame.copy()
     scale = max(0.5, frame.shape[1] / 1600)
     thick = max(2, int(frame.shape[1] / 600))
+    placed: list[tuple[int, int, int, int]] = []
     for r in reads:
         if r.bbox is not None:
             b = r.bbox
             cv2.rectangle(out, (int(b.x_min), int(b.y_min)), (int(b.x_max), int(b.y_max)), VEHICLE_BGR, thick)
-            _label(
-                out, f"{r.category} {r.det_conf:.2f}", int(b.x_min), int(b.y_min), VEHICLE_BGR, scale * 0.8
-            )
+            name = f"{r.category} {r.det_conf:.2f}"
+            _label(out, name, (int(b.x_min), int(b.y_min)), VEHICLE_BGR, scale * 0.8, placed)
         for p in r.plates:
             c = VALID_BGR if p.valid else INVALID_BGR
             pb = p.bbox
             cv2.rectangle(out, (int(pb.x_min), int(pb.y_min)), (int(pb.x_max), int(pb.y_max)), c, thick)
-            _label(out, p.text or "?", int(pb.x_min), int(pb.y_max) + int(30 * scale), c, scale)
+            _label(out, p.text or "?", (int(pb.x_min), int(pb.y_max) + int(30 * scale)), c, scale, placed)
     return out
 
 

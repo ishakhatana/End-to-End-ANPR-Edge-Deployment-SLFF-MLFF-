@@ -237,7 +237,7 @@ truck plate, a video frame, a web photo, and a plate under 20 px tall.
 What the pictures show, row by row:
 
 * **missed plate** - all three are hand-painted or low-contrast truck plates:
-  exactly the "hand-painted characters" case the brief warns about.
+  hand-painted characters, common on Indian trucks and a known hard case.
 * **label noise** - the model is right ("DN09D1438" is on the plate); the
   reference dropped or changed a character.
 * **two-line mapping** - left: the detector boxed only the top line, so the

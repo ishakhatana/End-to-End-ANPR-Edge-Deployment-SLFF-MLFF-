@@ -1,15 +1,16 @@
 # Task 4 - Code Quality & Engineering Standards
 
-> **How to read this.** Section 0 maps every Task 4 requirement to the
-> evidence that it is met, and the command that checks it. Section 1 shows how
+> **How to read this.** Section 0 lists what Task 4 asks for, how I meet
+> each point, and the command you can run to check it. Section 1 shows how
 > the code is organised and the rules that keep it that way. Sections 2-4
 > cover the standards, the tests and the automation. Section 5 explains how
-> AI-written code was held accountable, with the defects that process caught.
-> Section 6 is a reading guide for the design walk-through.
+> I held AI-assisted code accountable, with the defects that process caught.
+> Section 6 tells you where to start reading the code for each design
+> decision.
 
-## 0. Requirements and evidence
+## 0. What Task 4 asks for, and how I meet it
 
-| Task 4 requirement | How it is met | Checked by |
+| What Task 4 asks for | How I meet it | How you can check it |
 |---|---|---|
 | Clean, modular architecture: `data/`, `models/`, `train/`, `eval/`, `docker/` | One package, `anpr/`, with five layers (`data`, `eda`, `models`, `train`, `eval`) plus `docker/`, `configs/`, `scripts/`, `tests/`. The largest module is 451 lines; every training, evaluation and download step is a module with a CLI (`python -m anpr.<layer>.<module>`) | **architecture tests** (`tests/test_architecture.py`) fail the build if a layer imports upwards |
 | PEP 8, consistent formatting | **black** (line length 110) + **ruff** with 11 rule families: pycodestyle, pyflakes, isort, bugbear, pyupgrade, pep8-naming, pydocstyle, simplify, pylint rules, annotations | `make lint`: 0 findings |
@@ -17,7 +18,7 @@
 | Type hints | Every function in `anpr/` and `scripts/` is annotated (ruff `ANN`); **mypy** checks `anpr/`, `scripts/` and `tests/` | `make typecheck`: 0 errors in 67 files |
 | Clear docstrings | Every public module, class and function has one (ruff `D`: summary line in the imperative); module docstrings explain *why* (the design reason, the Task 1 finding behind a threshold) | `make lint` |
 | Unit tests for parsers, metrics, regex / post-processing, inference shapes | **133 tests** in 10 files, **84% line coverage**, ~40 s on a laptop CPU, no network or real data needed (synthetic fixtures in each source's native format) | `make cov` (CI fails under 80%) |
-| AI code accountability | Every change goes through the same loop: run on real data, look at the output, test, lint, type-check. Defects found that way are logged in section 5 | CI on every push; the log below |
+| AI code accountability | I put every change through the same loop: run on real data, look at the output, test, lint, type-check. Section 5 lists the defects this caught | CI on every push; the log in section 5 |
 
 One command runs every gate locally, exactly as CI does: **`make check`**.
 
@@ -159,19 +160,19 @@ when the file is absent.
 
 ## 5. AI code accountability
 
-The code was written with an AI coding assistant. Every change went
-through the same loop, and nothing was accepted on the basis that it ran
-without errors:
+I wrote this code with an AI coding assistant. I put every change through
+the same loop, and I did not accept anything just because it ran without
+errors:
 
-1. **Read the real data before writing a parser.** Dataset cards were
-   checked against the files on disk.
+1. **Read the real data before writing a parser.** I checked each dataset
+   card against the files on disk.
 2. **Run on real data and look at the output** - counts, figures, sample
    images - not only the exit code.
 3. **Test the behaviour that matters**, including the failure paths.
 4. **Lint, type-check and pylint** every change; CI repeats all of it.
 5. **Record what was wrong** when one of these steps catches something.
 
-**Defects caught by this process** (what, how it was caught, what changed):
+**Defects this process caught** (what was wrong, how I caught it, what I changed):
 
 | Defect | Caught by | Fix |
 |---|---|---|
@@ -190,9 +191,9 @@ without errors:
 | `assign_cluster` kept a `blur_threshold` argument it no longer used after a refactor | pylint (Task 4) | parameter removed |
 | `models/` (deployment) imported preprocessing from `train/` | the new architecture test (Task 4) | `to_tensor` moved to `models/ocr.py` |
 | Missing `None` handling: unreadable images in the EDA table builder and plate evaluation, a `None` worker info in the data loader, optional indices in the end-to-end matcher | mypy (Task 4) | explicit checks; typed `Batch` for collated OCR batches |
-| The Task 3 docs called a *box-level* precision (98.4% of format-valid reads sit on a real plate) the "wrong bill" rate; the share of format-valid reads with fully correct *text* is 73.8% | a reviewer-style read of the final documentation | metric renamed and split in two; a billing table by OCR-confidence threshold added (88% precision at 0.95) |
+| The Task 3 docs called a *box-level* precision (98.4% of format-valid reads sit on a real plate) the "wrong bill" rate; the share of format-valid reads with fully correct *text* is 73.8% | re-reading the final documentation against the result files | metric renamed and split in two; a billing table by OCR-confidence threshold added (88% precision at 0.95) |
 
-## 6. Reading guide for the walk-through
+## 6. Where to start reading the code
 
 | To discuss | Start here | The trade-off in one line |
 |---|---|---|
@@ -211,6 +212,6 @@ without errors:
   evaluation on highway video, the stress-test runner) are run as part of
   Task 3 rather than unit-tested.
 * **mypy treats OpenCV and Ultralytics as untyped.** Their stubs are
-  incomplete, so calls into them are not type-checked; our own code is.
+  incomplete, so calls into them are not type-checked; the project code is.
 * **No GPU in CI.** Training and evaluation are exercised on CPU with tiny
   models; TensorRT engines are not built in CI.

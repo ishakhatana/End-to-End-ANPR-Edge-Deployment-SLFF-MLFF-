@@ -6,11 +6,11 @@ with a deployment plan for **NVIDIA Orin NX (16 GB)** in single-lane (SLFF)
 and multi-lane free-flow (MLFF) tolling. Everything is built from public
 data and runs with one Docker command.
 
-> **Scope, stated up front.** Training ran on a 2-core CPU (no GPU was
-> available), so each model was trained on a defined subset and the vehicle
-> detector had not finished converging. Orin NX latency is an estimate from
-> published benchmarks, not a measurement on a device. Both points are
-> repeated wherever they affect a number.
+> **Before you start.** I trained every model on a 2-core CPU (I had no GPU),
+> so each one was trained on a defined subset, and the vehicle detector had
+> not finished converging. The Orin NX latency figures are estimates from
+> published benchmarks, not measurements on a device. I flag both points
+> wherever they affect a number.
 
 ## Results at a glance
 
@@ -28,9 +28,12 @@ training), running the full pipeline exactly as it would be deployed:
 
 ![where plates are lost in the pipeline](docs/assets/task3/funnel.png)
 
-## For reviewers: where each rubric item is answered
+## Evaluation criteria: where to look
 
-| Pillar (weight) | Rubric item | Where it is answered |
+This table shows where I address each criterion of the three evaluation
+pillars.
+
+| Pillar (weight) | Criterion | Where I address it |
 |---|---|---|
 | **1. Data analysis & problem framing (35%)** | depth of EDA | [Task 1](docs/task1_data_analysis.md): 9 findings, each with its evidence, an example image and the design consequence; full results in its section 5 |
 | | 1-line vs 2-line plates | Task 1, Finding 1 and section 5.2: aspect-ratio calibration on labelled plates + a 96-plate manual audit ([`data_audits/`](data_audits)) |
@@ -117,7 +120,7 @@ No single open dataset covers Indian vehicles, plate boxes, plate text,
 2-line plates and a multi-lane camera view, so each stage is trained on the
 source that is strongest for it:
 
-| Source | Used for | Size used | Why it was chosen | Licence |
+| Source | Used for | Size used | Why I chose it | Licence |
 |---|---|---|---|---|
 | [UVH-26](https://huggingface.co/datasets/iisc-aim/UVH-26) (IISc AIM) | vehicle detection | 600 train + 300 val of 26.6k frames | Bengaluru CCTV, 14 Indian vehicle classes, dense traffic: the closest open stand-in for an MLFF gantry | CC BY 4.0 |
 | [Witvix Indian Truck Plates](https://www.kaggle.com/datasets/witvixsystem/indian-truck-license-plates-sample) | plates + OCR | 470 images, 589 plates | 69% two-line, 43% night, layout labelled per plate | CC BY-NC 4.0 |
@@ -170,7 +173,7 @@ What the training showed:
 * **A rejected experiment.** Synthetic two-wheeler, auto and hand-painted
   plates helped two-line plates slightly (68.3% -> 72.1%) but significantly
   hurt single-line plates (72.5% -> 67.7%, paired test p = 0.016), so the
-  original OCR was kept.
+  I kept the original OCR.
 
 **Edge plan (Orin NX).** Detectors in INT8 on the GPU, the OCR in FP16 on
 the DLA; INT8 engines ship only if accuracy drops < 1 point. Estimated cost:
@@ -245,10 +248,10 @@ Full write-up: [`docs/task4_code_quality.md`](docs/task4_code_quality.md).
 | Architecture: lower layers may not import higher ones; data/EDA code runs without PyTorch | enforced by tests | `pytest tests/test_architecture.py` |
 
 GitHub Actions runs every gate plus both Docker images on each push, and
-pre-commit runs ruff, black and mypy on each commit. The code was written
-with an AI assistant; every change was run on real data, inspected, tested,
-linted and type-checked, and the Task 4 doc logs the 16 defects this
-process caught.
+pre-commit runs ruff, black and mypy on each commit. I wrote the code with
+an AI coding assistant and put every change through the same loop: run it on
+real data, inspect the output, test, lint and type-check. The Task 4 doc
+lists the 16 defects this loop caught.
 
 ## SLFF vs MLFF: one pipeline, two settings
 
@@ -286,7 +289,7 @@ plates.
 | **Exact match** | the whole plate string is right |
 | **CER** | character error rate: character edits needed to fix the read, divided by the plate length |
 | **CTC** | Connectionist Temporal Classification: a way to train a model to read a sequence without per-character positions |
-| **Fold-CTC** | our OCR: keeps two rows of features and reads them top row first, so one model reads 1-line and 2-line plates |
+| **Fold-CTC** | my OCR design: keeps two rows of features and reads them top row first, so one model reads 1-line and 2-line plates |
 | **Grammar repair / format check** | rules for the Indian plate format (state, RTO district, series, number; BH series): fix look-alike slips such as 0/O, and only bill reads that fit the format |
 | **INT8 / FP16** | 8-bit integer / 16-bit float inference: faster and smaller than 32-bit, at a small accuracy risk |
 | **DLA** | Deep Learning Accelerator: a separate low-power inference engine on the Orin, next to the GPU |

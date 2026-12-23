@@ -1,7 +1,7 @@
 # Task 2 - Model Selection, Training & Edge Optimisation (NVIDIA Orin NX 16 GB)
 
 > **How to read this.** Section 0 gives the whole answer on one page.
-> Sections 1-4 explain *why* each model was chosen, starting from the
+> Sections 1-4 explain *why* I chose each model, starting from the
 > Task 1 data. Sections 5-6 show *how* each model was trained and what the
 > results mean, including what did not work. Section 7 is the edge
 > deployment plan. Every number links back to a file in this repository.
@@ -19,7 +19,7 @@ cameras on one Orin NX.
                 YOLO11n @ 640 px          (+ one whole-frame pass)        YOLO11n @ 512 px                    0.9 M params, reads 1- and 2-line
 ```
 
-The whole-frame plate pass was added after the Task 3 evaluation showed
+I added the whole-frame plate pass after the Task 3 evaluation showed
 that, on near-field (SLFF) images, plates were lost whenever the vehicle
 detector missed their vehicle (Task 3, section 3.2).
 
@@ -27,7 +27,7 @@ detector missed their vehicle (Task 3, section 3.2).
 |---|---|---|---|---|
 | Vehicle detection | YOLO11n, 8 Indian classes | smallest modern detector; the frame is only used to *find* vehicles, so 640 px is enough | mAP50 **0.495** (car 0.84, 2W 0.79, truck 0.36) | **not converged** - CPU budget ran out; needs a GPU run |
 | Plate detection | YOLO11n, 1 class, on vehicle crops | runs on the crop at native resolution, where a 12 px plate becomes ~33 px | own val mAP50 **0.978**; unseen highway video **63%** recall (v1: 31%) | converged; v2 is the default |
-| Plate reading | **Fold-CTC** (our design) | one model reads both layouts; conv-only, so it fits the Orin's DLA and INT8 | on hand-labelled plate crops: **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3%. Full pipeline: 69.0% (Task 3) | converged |
+| Plate reading | **Fold-CTC** (my design) | one model reads both layouts; conv-only, so it fits the Orin's DLA and INT8 | on hand-labelled plate crops: **71.5%** exact plates, **5.9%** character error; 1-line 72.5% / 2-line 68.3%. Full pipeline: 69.0% (Task 3) | converged |
 
 **Three decisions carry the design:**
 
@@ -40,7 +40,7 @@ detector missed their vehicle (Task 3, section 3.2).
    detectors in INT8 on the GPU. The estimate is 5-7 ms of GPU per frame,
    roughly 5-8 cameras at 25 fps per Orin NX (section 7.2).
 
-**What is not done, stated up front:** all training ran on a 2-core CPU, so
+**What I have not done yet:** all training ran on a 2-core CPU, so
 each model is trained on a scoped subset; the vehicle detector is still
 improving; Orin latency figures are estimates from published benchmarks,
 not measurements on a device; tracking and multi-frame voting are designed
@@ -98,7 +98,7 @@ Orin NX put YOLOv8s at 640 px at 7.9 ms (FP16) / 5.5 ms (INT8). YOLO11n
 has about a third of the FLOPs, so the vehicle stage costs a few ms per
 frame (section 7.2).
 
-**Licence note.** Ultralytics is AGPL-3.0: fine for this assignment, not
+**Licence note.** Ultralytics is AGPL-3.0: fine for research and evaluation, not
 for a closed toll product. The pipeline code does not depend on YOLO; a
 product would swap in an Apache-2.0 detector such as RT-DETR-R18.
 
@@ -182,8 +182,7 @@ reproducible from a clean checkout with `bash scripts/train_all.sh`.
 | **Export is checked** | `anpr.models.export`: ONNX opset 17 with a numerical comparison to PyTorch before an export is accepted | the OCR ONNX matches PyTorch to 2e-5, with identical predicted characters |
 
 **Compute scope.** All runs used a 2-core CPU with no GPU. Each model was
-therefore trained to convergence on a well-defined subset, as the brief
-allows. Each config states the CPU values and the one-line change for a
+therefore trained on a well-defined subset. Each config states the CPU values and the one-line change for a
 full GPU run.
 
 **Metrics used below.** *Exact match*: the whole plate is right.
@@ -314,7 +313,7 @@ highway, through the full cascade, it found only **31%** of the plates.
 **v2 setup.** Fine-tuned from v1 for 8 epochs (learning rate 1e-3) on the
 same 800 images, plus 500 close-ups and 212 highway vehicle crops from two
 of the three videos. The third video is held out for testing. The highway
-crops are **cut by our own vehicle detector with the cascade's 5% padding**,
+crops are **cut by my own vehicle detector with the cascade's 5% padding**,
 so the detector trains on exactly what it will see in deployment
 (`configs/plate_det_yolo11n_v2.yaml`). About 72 minutes on the CPU.
 
@@ -335,7 +334,7 @@ Tables: [`docs/assets/task2/plate_eval`](assets/task2/plate_eval) (`python -m an
 * **v2 roughly doubles highway recall** while the original validation score
   stays at 0.98. It is the default (`checkpoints/plate_yolo11n_512_v2_best.pt`).
 * **Read the 30%-overlap row as the honest one.** The highway labels draw
-  looser boxes than our sources. Part of v2's gain at 50% overlap is simply
+  looser boxes than the core sources. Part of v2's gain at 50% overlap is simply
   learning that box style. At 30% overlap, real misses fall from 30% to 18%.
 * **Small plates are still the weak point** (7 of 12 found at 16-24 px),
   which is Task 1 Finding 3 again. The levers are a higher plate-detector
